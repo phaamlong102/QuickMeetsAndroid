@@ -1,0 +1,43 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="160dp"
+    android:viewportWidth="160"
+    android:viewportHeight="160">
+
+    <!-- Card Background -->
+    <path
+        android:fillColor="#202430"
+        android:pathData="M0,0h160v160h-160z" />
+
+    <!-- Center Circle Avatar Base -->
+    <path
+        android:fillColor="#2D3344"
+        android:pathData="M80,80m-36,0a36,36 0,1 1,72 0a36,36 0,1 1,-72 0" />
+
+    <!-- User / Camera Off Silhouette -->
+    <!-- Head -->
+    <path
+        android:fillColor="#64748B"
+        android:pathData="M80,72m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
+
+    <!-- Shoulders -->
+    <path
+        android:fillColor="#64748B"
+        android:pathData="M58,104c0,-12 10,-16 22,-16s22,4 22,16c0,3 -2,4 -5,4H63c-3,0 -5,-1 -5,-4z" />
+
+    <!-- Subtle Camera Off Badge indicator at bottom-right of avatar -->
+    <path
+        android:fillColor="#E53935"
+        android:pathData="M102,96m-10,0a10,10 0,1 1,20 0a10,10 0,1 1,-20 0" />
+    <!-- Diagonal Slash on badge -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M97,91L107,101" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.2"
+        android:strokeLineCap="round"
+        android:pathData="M96,94h6v4h-6z" />
+</vector>

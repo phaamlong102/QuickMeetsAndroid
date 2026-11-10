@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="screen_background">#FAFBFE</color>
+    <color name="primary">#5865D9</color>
+    <color name="primary_light">#EEF0FF</color>
+    <color name="border_color">#DFE3EE</color>
+    <color name="text_primary">#20283F</color>
+    <color name="text_secondary">#6D7589</color>
+    <color name="text_hint">#959BAA</color>
+    <color name="danger">#BD3441</color>
+    <color name="danger_border">#D8414C</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="tint">#EEF0FF</color>
+    <color name="border">#DFE3EE</color>
+
+    <!-- Dark Meeting Room Colors -->
+    <color name="dark_background">#101219</color>
+    <color name="dark_card">#202430</color>
+    <color name="dark_surface">#191C26</color>
+    <color name="dark_border">#353A49</color>
+    <color name="dark_text">#F4F5FA</color>
+    <color name="dark_muted">#B3B9CA</color>
+    <color name="accent_host">#B7BBFF</color>
+    <color name="rec_bg">#3D202B</color>
+    <color name="rec_text">#FFB3BD</color>
+    <color name="btn_leave">#D8414C</color>
+    <color name="dark_button">#222631</color>
+    <color name="text_muted">#68738B</color>
+    <color name="light_background">#F8F9FD</color>
+</resources>

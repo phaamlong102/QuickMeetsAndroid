@@ -1,0 +1,5 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Keep Theme.Demo consistent with light base to prevent system DayNight auto-inverting white cards -->
+    <style name="Base.Theme.Demo" parent="Theme.Material3.Light.NoActionBar">
+    </style>
+</resources>

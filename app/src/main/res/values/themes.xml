@@ -1,0 +1,8 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. Force Light as base so dark mode won't invert custom backgrounds -->
+    <style name="Base.Theme.Demo" parent="Theme.Material3.Light.NoActionBar">
+        <!-- Customize your light theme here. -->
+    </style>
+
+    <style name="Theme.Demo" parent="Base.Theme.Demo" />
+</resources>
