@@ -52,7 +52,6 @@ public class MeetingGalleryTenActivity extends AppCompatActivity {
             if (code != null && !code.isEmpty()) {
                 meetingCode = code;
             }
-            isHost = getIntent().getBooleanExtra(MeetingRoomActivity.EXTRA_IS_HOST, true);
         }
 
         initViews();
@@ -101,9 +100,7 @@ public class MeetingGalleryTenActivity extends AppCompatActivity {
 
         View btnParts = findViewById(R.id.btnParticipantsChip);
         if (btnParts != null) {
-            btnParts.setOnClickListener(v ->
-                    MeetingDialogs.showParticipantsDialog(this, meetingCode, isHost ? "Host" : "Linh", 10, isMicOn, isCamOn)
-            );
+            btnParts.setOnClickListener(v -> MeetingDialogs.showParticipantsDialog(this));
         }
 
         // Setup tile click to focus
@@ -119,8 +116,8 @@ public class MeetingGalleryTenActivity extends AppCompatActivity {
 
     private void openFocusedActivity(String speakerName) {
         Intent intent = new Intent(this, MeetingFocusedActivity.class);
-        intent.putExtra(MeetingRoomActivity.EXTRA_MEETING_CODE, meetingCode);
-        intent.putExtra(MeetingRoomActivity.EXTRA_IS_HOST, isHost);
+        intent.putExtra(MeetingFocusedActivity.EXTRA_MEETING_CODE, meetingCode);
+        intent.putExtra(MeetingFocusedActivity.EXTRA_FOCUS_NAME, speakerName);
         startActivity(intent);
     }
 
@@ -165,30 +162,26 @@ public class MeetingGalleryTenActivity extends AppCompatActivity {
 
         if (btnPresent != null) {
             btnPresent.setOnClickListener(v ->
-                    MeetingDialogs.showScreenShareConsentDialog(this, meetingCode, isHost)
+                    MeetingDialogs.showScreenShareConsentDialog(this, null)
             );
         }
 
         if (btnChat != null) {
             btnChat.setOnClickListener(v ->
-                    MeetingDialogs.showChatDialog(this)
+                    MeetingDialogs.showChatDialog(this, null)
             );
         }
 
         if (btnMore != null) {
             btnMore.setOnClickListener(v ->
-                    MeetingDialogs.showMoreDialog(this, isHost)
+                    MeetingDialogs.showMoreDialog(this)
             );
         }
 
         if (btnLeave != null) {
-            btnLeave.setOnClickListener(v -> {
-                if (isHost) {
-                    MeetingDialogs.showHostLeaveOrEndDialog(this, meetingCode, "Host");
-                } else {
-                    MeetingDialogs.showGuestLeaveDialog(this, meetingCode, "Linh");
-                }
-            });
+            btnLeave.setOnClickListener(v ->
+                    MeetingDialogs.showLeaveDialog(this, meetingCode, "You")
+            );
         }
     }
 

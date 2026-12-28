@@ -7,26 +7,63 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
-public class MeetingFocusedActivity extends AppCompatActivity {
+import com.example.demo.model.FileMeta;
+import com.example.demo.model.MediaState;
+import com.example.demo.model.PeerInfo;
+import com.example.demo.network.ApiClient;
+import com.example.demo.session.MeetingSessionManager;
+import com.example.demo.webrtc.WebRtcManager;
+
+import org.webrtc.EglBase;
+import org.webrtc.RendererCommon;
+import org.webrtc.SurfaceViewRenderer;
+
+public class MeetingFocusedActivity extends AppCompatActivity implements MeetingSessionManager.SessionListener {
 
     public static final String EXTRA_MEETING_CODE = "extra_meeting_code";
-    public static final String EXTRA_USER_NAME = "extra_user_name";
+    public static final String EXTRA_PEER_ID = "extra_peer_id";
     public static final String EXTRA_FOCUS_NAME = "extra_focus_name";
-    public static final String EXTRA_FOCUS_IS_HOST = "extra_focus_is_host";
-    public static final String EXTRA_FOCUS_CAM_ON = "extra_focus_cam_on";
+    public static final String EXTRA_IS_SELF = "extra_is_self";
 
-    private String meetingCode = "K7MPQX";
-    private String userName = "Linh";
-    private String focusName = "Maya Chen";
-    private boolean isHost = true;
-    private boolean isCamOn = true;
+    private MeetingSessionManager session;
+    private String meetingCode = "";
+    private String focusPeerId;
+    private String focusName = "Participant";
+    private boolean isSelf = false;
+
+    private SurfaceViewRenderer surfaceVideo;
+    private boolean surfaceInitialized = false;
+    private ImageView ivAvatar;
+    private View layoutCamOff;
+    private TextView tvInitials;
+    private TextView tvSub;
+    private TextView tvParticipantCount;
+    private TextView tvChatBadge;
+
+    private final ActivityResultLauncher<String[]> filePickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+                if (uri != null) {
+                    session.uploadFile(this, uri, new ApiClient.ResultCallback<FileMeta>() {
+                        @Override
+                        public void onSuccess(FileMeta result) {
+                            Toast.makeText(MeetingFocusedActivity.this, "Sent: " + result.name, Toast.LENGTH_SHORT).show();
+                        }
+
+                        @Override
+                        public void onError(String code, String message) {
+                            Toast.makeText(MeetingFocusedActivity.this, message, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -45,95 +82,171 @@ public class MeetingFocusedActivity extends AppCompatActivity {
             return insets;
         });
 
-        // Intent extras
+        session = MeetingSessionManager.getInstance();
+
         String codeExtra = getIntent().getStringExtra(EXTRA_MEETING_CODE);
         if (!TextUtils.isEmpty(codeExtra)) meetingCode = codeExtra.toUpperCase();
-
-        String nameExtra = getIntent().getStringExtra(EXTRA_USER_NAME);
-        if (!TextUtils.isEmpty(nameExtra)) userName = nameExtra;
-
+        focusPeerId = getIntent().getStringExtra(EXTRA_PEER_ID);
         String focusExtra = getIntent().getStringExtra(EXTRA_FOCUS_NAME);
         if (!TextUtils.isEmpty(focusExtra)) focusName = focusExtra;
+        isSelf = getIntent().getBooleanExtra(EXTRA_IS_SELF, false);
 
-        isHost = getIntent().getBooleanExtra(EXTRA_FOCUS_IS_HOST, false);
-        isCamOn = getIntent().getBooleanExtra(EXTRA_FOCUS_CAM_ON, true);
-
-        // Bind header
         TextView tvCode = findViewById(R.id.tv_meeting_code_focused);
         tvCode.setText(meetingCode);
 
-        // Subtitle & Name
-        TextView tvSub = findViewById(R.id.tv_focused_sub);
-        tvSub.setText(focusName + (isCamOn ? " · camera on" : " · camera off"));
-
+        tvSub = findViewById(R.id.tv_focused_sub);
         TextView tvNameStrip = findViewById(R.id.tv_focused_name_strip);
         tvNameStrip.setText(focusName);
 
-        // Host badge
+        tvParticipantCount = findViewById(R.id.tv_focused_participant_count);
+        tvChatBadge = findViewById(R.id.tv_focused_chat_badge);
+
         View badgeHost = findViewById(R.id.tv_host_badge_focused);
-        badgeHost.setVisibility(isHost ? View.VISIBLE : View.GONE);
+        if (badgeHost != null) badgeHost.setVisibility(View.GONE);
 
-        // Camera on/off state
-        ImageView ivAvatar = findViewById(R.id.iv_avatar_focused);
-        View layoutCamOff = findViewById(R.id.layout_camera_off_focused);
-        TextView tvInitials = findViewById(R.id.tv_initials_focused);
+        surfaceVideo = findViewById(R.id.surface_focused_video);
+        ivAvatar = findViewById(R.id.iv_avatar_focused);
+        layoutCamOff = findViewById(R.id.layout_camera_off_focused);
+        tvInitials = findViewById(R.id.tv_initials_focused);
+        tvInitials.setText(MeetingDialogs.getInitials(focusName));
 
-        if (focusName.contains("Maya")) {
-            ivAvatar.setImageResource(R.drawable.ic_avatar_maya);
-        } else if (focusName.contains("Alex")) {
-            ivAvatar.setImageResource(R.drawable.ic_avatar_alex);
-        } else if (focusName.contains("Priya")) {
-            ivAvatar.setImageResource(R.drawable.ic_avatar_priya);
-        } else {
-            ivAvatar.setImageResource(R.drawable.ic_avatar_meeting);
-        }
-
-        if (isCamOn) {
-            ivAvatar.setVisibility(View.VISIBLE);
-            layoutCamOff.setVisibility(View.GONE);
-        } else {
-            ivAvatar.setVisibility(View.GONE);
-            layoutCamOff.setVisibility(View.VISIBLE);
-            tvInitials.setText(getInitials(focusName));
-        }
-
-        // Back to gallery button
         findViewById(R.id.btn_back_to_gallery).setOnClickListener(v -> finish());
-
-        // Header info click
-        findViewById(R.id.layout_meeting_info_focused).setOnClickListener(v -> {
-            MeetingDialogs.showMeetingInfoDialog(this, meetingCode, 4);
+        findViewById(R.id.layout_meeting_info_focused).setOnClickListener(v ->
+                MeetingDialogs.showMeetingInfoDialog(this, meetingCode, session.getTotalParticipantCount()));
+        findViewById(R.id.btn_participants_focused).setOnClickListener(v ->
+                MeetingDialogs.showParticipantsDialog(this));
+        findViewById(R.id.toolbar_btn_mic_focused).setOnClickListener(v -> {
+            session.toggleMic();
+            refreshUi();
         });
-
-        // Participants pill
-        findViewById(R.id.btn_participants_focused).setOnClickListener(v -> {
-            MeetingDialogs.showParticipantsDialog(this, meetingCode, userName, 4, true, isCamOn);
+        findViewById(R.id.toolbar_btn_cam_focused).setOnClickListener(v -> {
+            session.toggleCamera();
+            refreshUi();
         });
-
-        // Toolbar: Chat
-        findViewById(R.id.toolbar_btn_chat_focused).setOnClickListener(v -> {
-            MeetingDialogs.showChatDialog(this, userName);
-        });
-
-        // Toolbar: More
-        findViewById(R.id.toolbar_btn_more_focused).setOnClickListener(v -> {
-            MeetingDialogs.showMoreDialog(this);
-        });
-
-        // Toolbar: Leave
-        findViewById(R.id.toolbar_btn_leave_focused).setOnClickListener(v -> {
-            MeetingDialogs.showGuestLeaveDialog(this, meetingCode, userName);
-        });
+        findViewById(R.id.toolbar_btn_chat_focused).setOnClickListener(v ->
+                MeetingDialogs.showChatDialog(this, () -> filePickerLauncher.launch(new String[]{"*/*"})));
+        findViewById(R.id.toolbar_btn_more_focused).setOnClickListener(v ->
+                MeetingDialogs.showMoreDialog(this));
+        findViewById(R.id.toolbar_btn_leave_focused).setOnClickListener(v ->
+                MeetingDialogs.showLeaveDialog(this, meetingCode, session.getDisplayName()));
     }
 
-    private String getInitials(String name) {
-        if (TextUtils.isEmpty(name)) return "G";
-        String[] parts = name.trim().split("\\s+");
-        if (parts.length >= 2) {
-            return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
-        } else if (parts[0].length() >= 2) {
-            return parts[0].substring(0, 2).toUpperCase();
+    @Override
+    protected void onStart() {
+        super.onStart();
+        session.addListener(this);
+        refreshUi();
+    }
+
+    @Override
+    protected void onStop() {
+        session.removeListener(this);
+        unbindVideo();
+        super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        unbindVideo();
+        if (surfaceInitialized && surfaceVideo != null) {
+            try { surfaceVideo.release(); } catch (Exception ignored) {}
+            surfaceInitialized = false;
         }
-        return parts[0].substring(0, 1).toUpperCase();
+        super.onDestroy();
+    }
+
+    private void refreshUi() {
+        if (tvParticipantCount != null) {
+            tvParticipantCount.setText(String.valueOf(session.getTotalParticipantCount()));
+        }
+        updateBadge(session.getUnreadChatCount());
+
+        boolean camOn;
+        if (isSelf) {
+            MediaState self = session.getSelfMediaState();
+            camOn = self.cameraEnabled;
+        } else {
+            PeerInfo peer = session.getPeer(focusPeerId);
+            if (peer == null) {
+                finish();
+                return;
+            }
+            camOn = peer.mediaState != null && peer.mediaState.cameraEnabled;
+        }
+
+        tvSub.setText(focusName + (camOn ? " · camera on" : " · camera off"));
+
+        WebRtcManager rtc = session.getWebRtcManager();
+        EglBase.Context eglCtx = session.getEglBaseContext();
+        boolean canShowVideo = camOn && rtc != null && eglCtx != null
+                && (isSelf || rtc.hasActiveRemoteCamera(focusPeerId));
+
+        if (canShowVideo) {
+            ensureSurface(eglCtx);
+            surfaceVideo.setMirror(isSelf);
+            surfaceVideo.setVisibility(View.VISIBLE);
+            ivAvatar.setVisibility(View.GONE);
+            layoutCamOff.setVisibility(View.GONE);
+            if (isSelf) {
+                rtc.bindLocalCameraSink(surfaceVideo);
+            } else {
+                rtc.bindRemoteCameraSink(focusPeerId, surfaceVideo);
+            }
+        } else {
+            unbindVideo();
+            surfaceVideo.setVisibility(View.GONE);
+            ivAvatar.setVisibility(View.GONE);
+            layoutCamOff.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void ensureSurface(EglBase.Context eglCtx) {
+        if (surfaceInitialized || surfaceVideo == null || eglCtx == null) return;
+        surfaceVideo.init(eglCtx, null);
+        surfaceVideo.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT);
+        surfaceVideo.setEnableHardwareScaler(true);
+        surfaceInitialized = true;
+    }
+
+    private void unbindVideo() {
+        WebRtcManager rtc = session.getWebRtcManager();
+        if (rtc == null || surfaceVideo == null) return;
+        if (isSelf) {
+            rtc.unbindLocalCameraSink(surfaceVideo);
+        } else if (focusPeerId != null) {
+            rtc.unbindRemoteCameraSink(focusPeerId, surfaceVideo);
+        }
+    }
+
+    private void updateBadge(int count) {
+        if (tvChatBadge == null) return;
+        if (count > 0) {
+            tvChatBadge.setVisibility(View.VISIBLE);
+            tvChatBadge.setText(count > 99 ? "99+" : String.valueOf(count));
+        } else {
+            tvChatBadge.setVisibility(View.GONE);
+        }
+    }
+
+    @Override
+    public void onParticipantsChanged() {
+        refreshUi();
+    }
+
+    @Override
+    public void onRemoteVideoChanged(String peerId, String source, boolean active) {
+        if ("camera".equals(source) && peerId.equals(focusPeerId)) {
+            refreshUi();
+        }
+    }
+
+    @Override
+    public void onUnreadCountChanged(int unreadCount) {
+        updateBadge(unreadCount);
+    }
+
+    @Override
+    public void onSessionDisconnected(String reason) {
+        finish();
     }
 }

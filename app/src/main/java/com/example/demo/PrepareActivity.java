@@ -1,9 +1,9 @@
 package com.example.demo;
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
@@ -12,13 +12,20 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.core.widget.NestedScrollView;
+
+import com.example.demo.session.MeetingSessionManager;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class PrepareActivity extends AppCompatActivity {
 
@@ -135,7 +142,7 @@ public class PrepareActivity extends AppCompatActivity {
             startActivity(intent);
         });
 
-        // Action button (Create & join meeting -> Creating meeting...)
+        // Action button (Create & join meeting via real backend)
         btnActionMeeting.setOnClickListener(v -> {
             if (isCreatingMeeting) return;
 
@@ -144,30 +151,79 @@ public class PrepareActivity extends AppCompatActivity {
                 setNameErrorState(true);
                 return;
             }
-
-            setCreatingState(true);
-
-            // Simulate server meeting creation (Or error if name equals "error" / "fail")
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                setCreatingState(false);
-                if (name.equalsIgnoreCase("error") || name.equalsIgnoreCase("fail")) {
-                    Intent errorIntent = new Intent(this, ConnectionFailureActivity.class);
-                    errorIntent.putExtra(ConnectionFailureActivity.EXTRA_USER_NAME, name);
-                    errorIntent.putExtra(ConnectionFailureActivity.EXTRA_MIC_MUTED, isMicMuted);
-                    errorIntent.putExtra(ConnectionFailureActivity.EXTRA_CAMERA_ON, isCameraOn);
-                    startActivity(errorIntent);
-                    return;
-                }
-
-                Intent intent = new Intent(this, MeetingGalleryActivity.class);
-                intent.putExtra(MeetingGalleryActivity.EXTRA_MEETING_CODE, "K7MPQX");
-                intent.putExtra(MeetingGalleryActivity.EXTRA_USER_NAME, name);
-                intent.putExtra(MeetingGalleryActivity.EXTRA_IS_HOST, true);
-                intent.putExtra(MeetingGalleryActivity.EXTRA_INITIAL_CAM_ON, isCameraOn);
-                intent.putExtra(MeetingGalleryActivity.EXTRA_INITIAL_MIC_ON, !isMicMuted);
-                startActivity(intent);
-            }, 2000);
+            pendingName = name;
+            ensureMediaPermissionsAndCreate();
         });
+    }
+
+    private String pendingName = "";
+    private final ActivityResultLauncher<String[]> permissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+                boolean camGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                        == PackageManager.PERMISSION_GRANTED;
+                boolean micGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED;
+                if (!camGranted) {
+                    isCameraOn = false;
+                    updateCameraState();
+                }
+                if (!micGranted) {
+                    isMicMuted = true;
+                    updateMicState();
+                }
+                createMeetingOnBackend(pendingName);
+            });
+
+    private void ensureMediaPermissionsAndCreate() {
+        List<String> needed = new ArrayList<>();
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.CAMERA);
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.RECORD_AUDIO);
+        }
+        if (needed.isEmpty()) {
+            createMeetingOnBackend(pendingName);
+        } else {
+            permissionLauncher.launch(needed.toArray(new String[0]));
+        }
+    }
+
+    private void createMeetingOnBackend(String name) {
+        setCreatingState(true);
+        MeetingSessionManager.getInstance().createAndJoin(
+                this,
+                name,
+                !isMicMuted,
+                isCameraOn,
+                new MeetingSessionManager.RoomActionCallback() {
+                    @Override
+                    public void onSuccess(String roomId) {
+                        if (isFinishing() || isDestroyed()) return;
+                        setCreatingState(false);
+                        Intent intent = new Intent(PrepareActivity.this, MeetingRoomActivity.class);
+                        intent.putExtra(MeetingRoomActivity.EXTRA_MEETING_CODE, roomId);
+                        intent.putExtra(MeetingRoomActivity.EXTRA_USER_NAME, name);
+                        intent.putExtra(MeetingRoomActivity.EXTRA_SHOW_INVITE_DIALOG, false);
+                        startActivity(intent);
+                        finish();
+                    }
+
+                    @Override
+                    public void onError(String code, String message) {
+                        if (isFinishing() || isDestroyed()) return;
+                        setCreatingState(false);
+                        Toast.makeText(PrepareActivity.this, message, Toast.LENGTH_LONG).show();
+                        Intent errorIntent = new Intent(PrepareActivity.this, ConnectionFailureActivity.class);
+                        errorIntent.putExtra(ConnectionFailureActivity.EXTRA_USER_NAME, name);
+                        errorIntent.putExtra(ConnectionFailureActivity.EXTRA_MIC_MUTED, isMicMuted);
+                        errorIntent.putExtra(ConnectionFailureActivity.EXTRA_CAMERA_ON, isCameraOn);
+                        startActivity(errorIntent);
+                    }
+                }
+        );
     }
 
     private void setNameErrorState(boolean hasError) {

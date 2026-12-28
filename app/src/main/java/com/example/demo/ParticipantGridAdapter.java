@@ -2,7 +2,6 @@ package com.example.demo;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -16,6 +15,13 @@ import androidx.cardview.widget.CardView;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.example.demo.session.MeetingSessionManager;
+import com.example.demo.webrtc.WebRtcManager;
+
+import org.webrtc.EglBase;
+import org.webrtc.RendererCommon;
+import org.webrtc.SurfaceViewRenderer;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -26,27 +32,22 @@ public class ParticipantGridAdapter extends RecyclerView.Adapter<ParticipantGrid
     }
 
     public static class ParticipantItem {
-        public String id;
-        public String name;
-        public String initials;
-        public boolean isHost;
-        public boolean isSpeaking;
-        public boolean isMicOn;
-        public boolean isCamOn;
-        public int avatarRes;
-        public int cardColor;
+        public final String id;          // peerId
+        public final String name;
+        public final String initials;
+        public final boolean isSelf;
+        public final boolean isMicOn;
+        public final boolean isCamOn;
+        public final int cardColor;
 
-        public ParticipantItem(String id, String name, String initials, boolean isHost,
-                              boolean isSpeaking, boolean isMicOn, boolean isCamOn,
-                              int avatarRes, int cardColor) {
+        public ParticipantItem(String id, String name, String initials,
+                               boolean isSelf, boolean isMicOn, boolean isCamOn, int cardColor) {
             this.id = id;
             this.name = name;
             this.initials = initials;
-            this.isHost = isHost;
-            this.isSpeaking = isSpeaking;
+            this.isSelf = isSelf;
             this.isMicOn = isMicOn;
             this.isCamOn = isCamOn;
-            this.avatarRes = avatarRes;
             this.cardColor = cardColor;
         }
     }
@@ -65,48 +66,28 @@ public class ParticipantGridAdapter extends RecyclerView.Adapter<ParticipantGrid
         this.listener = listener;
     }
 
-    public void updateData(List<ParticipantItem> newItems, int availableWidth, int availableHeight) {
+    public void updateData(List<ParticipantItem> newItems, int availableWidth) {
         this.items.clear();
         if (newItems != null) {
             this.items.addAll(newItems);
         }
-
-        recalculateDimensions(availableWidth, availableHeight);
+        recalculateDimensions(availableWidth);
         notifyDataSetChanged();
     }
 
-    private void recalculateDimensions(int availableWidth, int availableHeight) {
-        if (availableWidth <= 0 || availableHeight <= 0) return;
-
+    private void recalculateDimensions(int availableWidth) {
         int count = items.size();
-        int gapVertical = dpToPx(context, 8);
         int gapHorizontal = dpToPx(context, 8);
-
-        int rows;
-        if (count <= 1) {
-            rows = 1;
-        } else if (count <= 2) {
-            rows = 1; // 2 people in 2 columns
+        if (availableWidth > 0) {
+            computedSingleColumnWidth = (availableWidth - gapHorizontal) / 2;
+        }
+        if (count <= 2) {
+            computedTileHeight = dpToPx(context, 220);
         } else if (count <= 4) {
-            rows = 2; // 3 or 4 people
-        } else if (count <= 6) {
-            rows = 3; // 5 or 6 people
-        } else if (count <= 8) {
-            rows = 4; // 7 or 8 people
+            computedTileHeight = dpToPx(context, 180);
         } else {
-            rows = 5; // 9 or 10 people
+            computedTileHeight = dpToPx(context, 150);
         }
-
-        if (count == 1) {
-            computedTileHeight = Math.min(availableHeight - dpToPx(context, 24), dpToPx(context, 350));
-        } else if (count == 2) {
-            computedTileHeight = Math.min(availableHeight - dpToPx(context, 16), dpToPx(context, 320));
-        } else {
-            int totalGaps = (rows - 1) * gapVertical;
-            computedTileHeight = Math.max((availableHeight - totalGaps) / rows, dpToPx(context, 80));
-        }
-
-        computedSingleColumnWidth = (availableWidth - gapHorizontal) / 2;
     }
 
     @NonNull
@@ -121,71 +102,59 @@ public class ParticipantGridAdapter extends RecyclerView.Adapter<ParticipantGrid
         ParticipantItem item = items.get(position);
         int count = items.size();
 
-        // 1. Configure dimensions and centering for odd-last item
+        unbindRenderer(holder);
+
         ViewGroup.LayoutParams rootParams = holder.itemRoot.getLayoutParams();
-        if (computedTileHeight > 0) {
-            rootParams.height = computedTileHeight;
-        }
+        rootParams.height = computedTileHeight > 0 ? computedTileHeight : dpToPx(context, 180);
         holder.itemRoot.setLayoutParams(rootParams);
 
         FrameLayout.LayoutParams cardParams = (FrameLayout.LayoutParams) holder.cardTile.getLayoutParams();
-        if (computedTileHeight > 0) {
-            cardParams.height = computedTileHeight;
-        }
-
+        cardParams.height = rootParams.height;
         if (count == 1) {
-            // 1 person: full width hero card centered
             cardParams.width = ViewGroup.LayoutParams.MATCH_PARENT;
             cardParams.gravity = Gravity.CENTER;
         } else if (count % 2 != 0 && position == count - 1) {
-            // Odd last item (3rd, 5th, 7th, 9th person):
-            // Root has span 2 (full row width), inner card is set to single-column width & centered horizontally!
             cardParams.width = computedSingleColumnWidth > 0 ? computedSingleColumnWidth : ViewGroup.LayoutParams.WRAP_CONTENT;
             cardParams.gravity = Gravity.CENTER_HORIZONTAL;
         } else {
-            // Normal 2-column item
             cardParams.width = ViewGroup.LayoutParams.MATCH_PARENT;
             cardParams.gravity = Gravity.CENTER;
         }
         holder.cardTile.setLayoutParams(cardParams);
 
-        // 2. Card background color
-        if (item.cardColor != 0) {
-            holder.cardTile.setCardBackgroundColor(item.cardColor);
-        } else {
-            holder.cardTile.setCardBackgroundColor(ContextCompat.getColor(context, R.color.dark_card));
-        }
+        holder.cardTile.setCardBackgroundColor(
+                item.cardColor != 0 ? item.cardColor : ContextCompat.getColor(context, R.color.dark_card));
 
-        // 3. Name & Initials
         holder.tvName.setText(item.name);
-        holder.tvInitials.setText(item.initials != null ? item.initials : "LN");
+        holder.tvInitials.setText(item.initials != null ? item.initials : "Q");
+        holder.tvBadgeHost.setVisibility(View.GONE); // equal-peer model
 
-        // 4. Host badge
-        if (item.isHost) {
-            holder.tvBadgeHost.setVisibility(View.VISIBLE);
-        } else {
-            holder.tvBadgeHost.setVisibility(View.GONE);
-        }
+        WebRtcManager rtc = MeetingSessionManager.getInstance().getWebRtcManager();
+        EglBase.Context eglCtx = MeetingSessionManager.getInstance().getEglBaseContext();
+        boolean showVideo = item.isCamOn && rtc != null && eglCtx != null
+                && (item.isSelf || rtc.hasActiveRemoteCamera(item.id));
 
-        // 5. Camera ON / OFF
-        if (item.isCamOn) {
-            holder.ivAvatar.setVisibility(View.VISIBLE);
+        if (showVideo) {
+            holder.ensureSurfaceInitialized(eglCtx);
+            holder.surfaceVideo.setMirror(item.isSelf);
+            holder.surfaceVideo.setVisibility(View.VISIBLE);
+            holder.ivAvatar.setVisibility(View.GONE);
             holder.layoutCameraOff.setVisibility(View.GONE);
-            if (item.avatarRes != 0) {
-                holder.ivAvatar.setImageResource(item.avatarRes);
+
+            holder.boundPeerId = item.id;
+            holder.boundIsSelf = item.isSelf;
+            if (item.isSelf) {
+                rtc.bindLocalCameraSink(holder.surfaceVideo);
             } else {
-                holder.ivAvatar.setImageResource(R.drawable.ic_avatar_you);
+                rtc.bindRemoteCameraSink(item.id, holder.surfaceVideo);
             }
         } else {
+            holder.surfaceVideo.setVisibility(View.GONE);
             holder.ivAvatar.setVisibility(View.GONE);
             holder.layoutCameraOff.setVisibility(View.VISIBLE);
         }
 
-        // 6. Mic status
-        if (item.isSpeaking) {
-            holder.ivMic.setImageResource(R.drawable.ic_audio_wave);
-            holder.ivMic.setImageTintList(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.primary)));
-        } else if (item.isMicOn) {
+        if (item.isMicOn) {
             holder.ivMic.setImageResource(R.drawable.ic_mic_on);
             holder.ivMic.setImageTintList(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.primary)));
         } else {
@@ -193,12 +162,29 @@ public class ParticipantGridAdapter extends RecyclerView.Adapter<ParticipantGrid
             holder.ivMic.setImageTintList(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.dark_muted)));
         }
 
-        // 7. Click listener
         holder.cardTile.setOnClickListener(v -> {
-            if (listener != null) {
-                listener.onParticipantClick(item);
-            }
+            if (listener != null) listener.onParticipantClick(item);
         });
+    }
+
+    @Override
+    public void onViewRecycled(@NonNull ViewHolder holder) {
+        unbindRenderer(holder);
+        super.onViewRecycled(holder);
+    }
+
+    private void unbindRenderer(ViewHolder holder) {
+        if (holder.boundPeerId == null && !holder.boundIsSelf) return;
+        WebRtcManager rtc = MeetingSessionManager.getInstance().getWebRtcManager();
+        if (rtc != null) {
+            if (holder.boundIsSelf) {
+                rtc.unbindLocalCameraSink(holder.surfaceVideo);
+            } else if (holder.boundPeerId != null) {
+                rtc.unbindRemoteCameraSink(holder.boundPeerId, holder.surfaceVideo);
+            }
+        }
+        holder.boundPeerId = null;
+        holder.boundIsSelf = false;
     }
 
     @Override
@@ -209,6 +195,7 @@ public class ParticipantGridAdapter extends RecyclerView.Adapter<ParticipantGrid
     public static class ViewHolder extends RecyclerView.ViewHolder {
         FrameLayout itemRoot;
         CardView cardTile;
+        SurfaceViewRenderer surfaceVideo;
         ImageView ivAvatar;
         View layoutCameraOff;
         TextView tvInitials;
@@ -216,10 +203,15 @@ public class ParticipantGridAdapter extends RecyclerView.Adapter<ParticipantGrid
         TextView tvName;
         ImageView ivMic;
 
+        boolean surfaceInitialized = false;
+        String boundPeerId = null;
+        boolean boundIsSelf = false;
+
         public ViewHolder(@NonNull View itemView) {
             super(itemView);
             itemRoot = itemView.findViewById(R.id.item_root_container);
             cardTile = itemView.findViewById(R.id.card_participant_tile);
+            surfaceVideo = itemView.findViewById(R.id.surface_participant_video);
             ivAvatar = itemView.findViewById(R.id.iv_participant_avatar);
             layoutCameraOff = itemView.findViewById(R.id.layout_camera_off);
             tvInitials = itemView.findViewById(R.id.tv_avatar_initials);
@@ -227,10 +219,17 @@ public class ParticipantGridAdapter extends RecyclerView.Adapter<ParticipantGrid
             tvName = itemView.findViewById(R.id.tv_participant_name);
             ivMic = itemView.findViewById(R.id.iv_mic_status);
         }
+
+        void ensureSurfaceInitialized(EglBase.Context eglCtx) {
+            if (surfaceInitialized || surfaceVideo == null || eglCtx == null) return;
+            surfaceVideo.init(eglCtx, null);
+            surfaceVideo.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL);
+            surfaceVideo.setEnableHardwareScaler(true);
+            surfaceInitialized = true;
+        }
     }
 
     private static int dpToPx(Context context, int dp) {
-        float density = context.getResources().getDisplayMetrics().density;
-        return Math.round(dp * density);
+        return Math.round(dp * context.getResources().getDisplayMetrics().density);
     }
 }

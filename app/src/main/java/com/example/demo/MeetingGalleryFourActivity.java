@@ -109,28 +109,12 @@ public class MeetingGalleryFourActivity extends AppCompatActivity {
         findViewById(R.id.card_tile_four_you).setOnClickListener(v -> openFocusView(userName, false, isCameraOn));
 
         // Participants pill
-        findViewById(R.id.btn_participants_four).setOnClickListener(v -> {
-            MeetingDialogs.showParticipantsDialog(this, meetingCode, userName, 4, !isMicMuted, isCameraOn);
-        });
+        findViewById(R.id.btn_participants_four).setOnClickListener(v ->
+                MeetingDialogs.showParticipantsDialog(this));
 
         // Meeting code click -> Meeting details
-        findViewById(R.id.layout_meeting_info_four).setOnClickListener(v -> {
-            MeetingDialogs.showMeetingInfoDialog(this, meetingCode, 4);
-        });
-
-        // Rec indicator & Duration toggle
-        View recIndicatorFour = findViewById(R.id.layout_rec_indicator_four);
-        if (recIndicatorFour != null) {
-            recIndicatorFour.setOnClickListener(v ->
-                MeetingDialogs.showStopRecordingDialog(this, () -> MeetingDialogs.toggleActivityRecording(this))
-            );
-        }
-        View tvDurationFour = findViewById(R.id.tv_duration_four);
-        if (tvDurationFour != null) {
-            tvDurationFour.setOnClickListener(v ->
-                MeetingDialogs.showStartRecordingDialog(this, () -> MeetingDialogs.toggleActivityRecording(this))
-            );
-        }
+        findViewById(R.id.layout_meeting_info_four).setOnClickListener(v ->
+                MeetingDialogs.showMeetingInfoDialog(this, meetingCode));
 
         // Toolbar: Mic
         findViewById(R.id.toolbar_btn_mic_four).setOnClickListener(v -> {
@@ -155,28 +139,23 @@ public class MeetingGalleryFourActivity extends AppCompatActivity {
         });
 
         // Toolbar: Chat
-        findViewById(R.id.toolbar_btn_chat_four).setOnClickListener(v -> {
-            MeetingDialogs.showChatDialog(this, userName);
-        });
+        findViewById(R.id.toolbar_btn_chat_four).setOnClickListener(v ->
+                MeetingDialogs.showChatDialog(this, null));
 
         // Toolbar: More
-        findViewById(R.id.toolbar_btn_more_four).setOnClickListener(v -> {
-            MeetingDialogs.showMoreDialog(this);
-        });
+        findViewById(R.id.toolbar_btn_more_four).setOnClickListener(v ->
+                MeetingDialogs.showMoreDialog(this));
 
         // Toolbar: Leave
-        findViewById(R.id.toolbar_btn_leave_four).setOnClickListener(v -> {
-            MeetingDialogs.showGuestLeaveDialog(this, meetingCode, userName);
-        });
+        findViewById(R.id.toolbar_btn_leave_four).setOnClickListener(v ->
+                MeetingDialogs.showLeaveDialog(this, meetingCode, userName));
     }
 
-    private void openFocusView(String name, boolean isHost, boolean isCamOn) {
+    private void openFocusView(String name, boolean unusedIsHost, boolean unusedIsCamOn) {
         Intent intent = new Intent(this, MeetingFocusedActivity.class);
         intent.putExtra(MeetingFocusedActivity.EXTRA_MEETING_CODE, meetingCode);
-        intent.putExtra(MeetingFocusedActivity.EXTRA_USER_NAME, userName);
         intent.putExtra(MeetingFocusedActivity.EXTRA_FOCUS_NAME, name);
-        intent.putExtra(MeetingFocusedActivity.EXTRA_FOCUS_IS_HOST, isHost);
-        intent.putExtra(MeetingFocusedActivity.EXTRA_FOCUS_CAM_ON, isCamOn);
+        intent.putExtra(MeetingFocusedActivity.EXTRA_IS_SELF, name.equals(userName));
         startActivity(intent);
     }
 

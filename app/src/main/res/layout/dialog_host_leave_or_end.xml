@@ -20,23 +20,12 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Leave and let others continue, or end the meeting for everyone."
+        android:text="You are the host! If you leave, the meeting will end."
         android:textColor="@color/dark_muted"
         android:textSize="14sp"
         android:lineSpacingExtra="3dp" />
 
     <!-- Button: Leave meeting -->
-    <androidx.appcompat.widget.AppCompatButton
-        android:id="@+id/btnLeaveMeeting"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginTop="20dp"
-        android:background="@drawable/bg_btn_dark_secondary"
-        android:text="Leave meeting"
-        android:textAllCaps="false"
-        android:textColor="@color/dark_text"
-        android:textSize="15sp"
-        android:textStyle="bold" />
 
     <!-- Button: End meeting for all -->
     <androidx.appcompat.widget.AppCompatButton

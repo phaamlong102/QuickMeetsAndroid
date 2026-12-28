@@ -22,14 +22,22 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent">
 
-            <!-- Avatar Camera-ON image -->
+            <!-- Live WebRTC Video Surface -->
+            <org.webrtc.SurfaceViewRenderer
+                android:id="@+id/surface_participant_video"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+
+            <!-- Avatar Camera-ON fallback image -->
             <ImageView
                 android:id="@+id/iv_participant_avatar"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:importantForAccessibility="no"
                 android:scaleType="centerCrop"
-                android:src="@drawable/ic_avatar_you" />
+                android:src="@drawable/ic_avatar_you"
+                android:visibility="gone" />
 
             <!-- Camera-OFF placeholder -->
             <FrameLayout

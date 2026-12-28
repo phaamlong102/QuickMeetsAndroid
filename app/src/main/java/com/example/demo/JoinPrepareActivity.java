@@ -1,9 +1,9 @@
 package com.example.demo;
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
@@ -13,13 +13,18 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.core.widget.NestedScrollView;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class JoinPrepareActivity extends AppCompatActivity {
 
@@ -163,13 +168,8 @@ public class JoinPrepareActivity extends AppCompatActivity {
                 setNameErrorState(true);
                 return;
             }
-
-            Intent intent = new Intent(this, JoinConnectingActivity.class);
-            intent.putExtra(JoinConnectingActivity.EXTRA_MEETING_CODE, meetingCode);
-            intent.putExtra(JoinConnectingActivity.EXTRA_USER_NAME, name);
-            intent.putExtra(JoinConnectingActivity.EXTRA_MIC_MUTED, isMicMuted);
-            intent.putExtra(JoinConnectingActivity.EXTRA_CAMERA_ON, isCameraOn);
-            startActivity(intent);
+            pendingJoinName = name;
+            ensurePermissionsAndJoin();
         });
 
         // Initial setup
@@ -178,6 +178,48 @@ public class JoinPrepareActivity extends AppCompatActivity {
         String initialName = etName.getText() != null ? etName.getText().toString().trim() : "";
         tvPreviewUser.setText("You · " + (initialName.isEmpty() ? "Guest" : initialName));
         tvAvatarInitials.setText(getInitials(initialName));
+    }
+
+    private String pendingJoinName = "";
+    private final ActivityResultLauncher<String[]> joinPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    isCameraOn = false;
+                    updateCameraState();
+                }
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    isMicMuted = true;
+                    updateMicState();
+                }
+                launchConnectingActivity(pendingJoinName);
+            });
+
+    private void ensurePermissionsAndJoin() {
+        List<String> needed = new ArrayList<>();
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.CAMERA);
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.RECORD_AUDIO);
+        }
+        if (needed.isEmpty()) {
+            launchConnectingActivity(pendingJoinName);
+        } else {
+            joinPermissionLauncher.launch(needed.toArray(new String[0]));
+        }
+    }
+
+    private void launchConnectingActivity(String name) {
+        Intent intent = new Intent(this, JoinConnectingActivity.class);
+        intent.putExtra(JoinConnectingActivity.EXTRA_MEETING_CODE, meetingCode);
+        intent.putExtra(JoinConnectingActivity.EXTRA_USER_NAME, name);
+        intent.putExtra(JoinConnectingActivity.EXTRA_MIC_MUTED, isMicMuted);
+        intent.putExtra(JoinConnectingActivity.EXTRA_CAMERA_ON, isCameraOn);
+        startActivity(intent);
     }
 
     private void updateMicState() {

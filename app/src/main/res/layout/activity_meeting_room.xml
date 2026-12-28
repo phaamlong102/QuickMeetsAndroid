@@ -90,6 +90,7 @@
                     android:src="@drawable/ic_people" />
 
                 <TextView
+                    android:id="@+id/tv_participants_count"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
@@ -172,7 +173,93 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@id/tv_screen_title" />
 
-            <!-- Main Video Tile: You (Linh) -->
+            <!-- Screen share spotlight card (visible when anyone is sharing) -->
+            <androidx.cardview.widget.CardView
+                android:id="@+id/card_screen_share_spotlight"
+                android:layout_width="0dp"
+                android:layout_height="220dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginEnd="16dp"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/dark_card"
+                app:cardCornerRadius="14dp"
+                app:cardElevation="0dp"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tv_screen_sub">
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent">
+
+                    <org.webrtc.SurfaceViewRenderer
+                        android:id="@+id/remote_screen_renderer"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_gravity="bottom"
+                        android:background="#AA101219"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="12dp">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_screen_share"
+                            app:tint="@color/primary" />
+
+                        <TextView
+                            android:id="@+id/tv_screen_share_label"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:text="Screen share"
+                            android:textColor="@color/dark_text"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/btn_stop_share_inline"
+                            android:layout_width="wrap_content"
+                            android:layout_height="26dp"
+                            android:background="@drawable/bg_btn_destructive"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:paddingHorizontal="10dp"
+                            android:text="Stop"
+                            android:textColor="@android:color/white"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </FrameLayout>
+            </androidx.cardview.widget.CardView>
+
+            <!-- Multi-peer live RecyclerView grid (visible when 2+ people in room) -->
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rv_room_participants"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginEnd="16dp"
+                android:nestedScrollingEnabled="false"
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/card_screen_share_spotlight" />
+
+            <!-- Main Video Tile: You (single-person mode) -->
             <androidx.cardview.widget.CardView
                 android:id="@+id/card_video_tile"
                 android:layout_width="0dp"
@@ -185,20 +272,27 @@
                 app:cardElevation="0dp"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/tv_screen_sub">
+                app:layout_constraintTop_toBottomOf="@id/card_screen_share_spotlight">
 
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="match_parent">
 
-                    <!-- Avatar Illustration (when camera is on) -->
+                    <!-- Live local camera renderer (when camera is on) -->
+                    <org.webrtc.SurfaceViewRenderer
+                        android:id="@+id/local_video_renderer"
+                        android:layout_width="match_parent"
+                        android:layout_height="312dp" />
+
+                    <!-- Avatar Illustration fallback -->
                     <ImageView
                         android:id="@+id/iv_meeting_avatar"
                         android:layout_width="match_parent"
                         android:layout_height="312dp"
                         android:importantForAccessibility="no"
                         android:scaleType="centerCrop"
-                        android:src="@drawable/ic_avatar_meeting" />
+                        android:src="@drawable/ic_avatar_meeting"
+                        android:visibility="gone" />
 
                     <!-- Camera Off Avatar Container (when camera is off) -->
                     <FrameLayout
@@ -227,22 +321,12 @@
                         </FrameLayout>
                     </FrameLayout>
 
-                    <!-- Top-Left Host Badge -->
+                    <!-- Host badge permanently hidden (equal-peer model) -->
                     <TextView
                         android:id="@+id/tv_badge_host"
                         android:layout_width="wrap_content"
                         android:layout_height="24dp"
-                        android:layout_gravity="top|start"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginTop="8dp"
-                        android:background="@drawable/bg_badge_host"
-                        android:fontFamily="sans-serif-medium"
-                        android:gravity="center"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="8dp"
-                        android:text="Host"
-                        android:textColor="@color/accent_host"
-                        android:textSize="11sp" />
+                        android:visibility="gone" />
 
                     <!-- Bottom Bar Inside Tile -->
                     <LinearLayout
@@ -491,11 +575,13 @@
                 android:orientation="vertical">
 
                 <FrameLayout
+                    android:id="@+id/frame_present_bg"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:background="@drawable/bg_circle_toolbar_dark">
 
                     <ImageView
+                        android:id="@+id/iv_toolbar_present"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:layout_gravity="center"
@@ -504,6 +590,7 @@
                 </FrameLayout>
 
                 <TextView
+                    android:id="@+id/tv_toolbar_present"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
@@ -526,15 +613,33 @@
 
                 <FrameLayout
                     android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:background="@drawable/bg_circle_toolbar_dark">
+                    android:layout_height="48dp">
 
-                    <ImageView
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:layout_gravity="center"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/ic_chat" />
+                    <FrameLayout
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="@drawable/bg_circle_toolbar_dark">
+
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_chat" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/tv_chat_unread_badge"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="top|end"
+                        android:background="@drawable/bg_badge_unread"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:text="0"
+                        android:textColor="@color/white"
+                        android:textSize="10sp"
+                        android:visibility="gone" />
                 </FrameLayout>
 
                 <TextView

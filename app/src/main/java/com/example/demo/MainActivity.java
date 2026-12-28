@@ -32,14 +32,16 @@ public class MainActivity extends AppCompatActivity {
             return insets;
         });
 
+        // Initialize session manager & wake up Render backend silently
+        com.example.demo.session.MeetingSessionManager.getInstance().init(this);
+        com.example.demo.session.MeetingSessionManager.getInstance().getApiClient().wakeUpServer();
+
         // Interactive bindings
         findViewById(R.id.btn_settings).setOnClickListener(v -> {
             android.content.Intent intent = new android.content.Intent(this, SettingsActivity.class);
             intent.putExtra(SettingsActivity.EXTRA_DARK_THEME, false);
             startActivity(intent);
         });
-
-
 
         findViewById(R.id.btn_create_meeting).setOnClickListener(v -> {
             startActivity(new android.content.Intent(this, PrepareActivity.class));
@@ -51,7 +53,8 @@ public class MainActivity extends AppCompatActivity {
         });
 
         findViewById(R.id.btn_join_meeting).setOnClickListener(v -> {
-            String code = etMeetingCode.getText() != null ? etMeetingCode.getText().toString().trim() : "";
+            String code = etMeetingCode.getText() != null
+                    ? etMeetingCode.getText().toString().trim().toUpperCase() : "";
             if (TextUtils.isEmpty(code)) {
                 Toast.makeText(this, "Please enter a meeting code", Toast.LENGTH_SHORT).show();
                 etMeetingCode.requestFocus();

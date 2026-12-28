@@ -67,7 +67,7 @@
             android:orientation="vertical" />
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Bottom note from Figma Image B -->
+    <!-- Bottom note (equal-peer model) -->
     <TextView
         android:id="@+id/tv_participants_dialog_footer"
         android:layout_width="match_parent"
@@ -77,41 +77,5 @@
         android:text="Each person controls their own mic and camera."
         android:textColor="@color/dark_muted"
         android:textSize="12sp" />
-
-    <!-- Action buttons for simulating UI participant count (Cách 2) -->
-    <LinearLayout
-        android:id="@+id/layout_simulate_actions"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:gravity="center"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/btn_simulate_add_participant"
-            android:layout_width="0dp"
-            android:layout_height="38dp"
-            android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/bg_pill_button"
-            android:fontFamily="sans-serif-medium"
-            android:text="+ Thêm người"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp" />
-
-        <Button
-            android:id="@+id/btn_simulate_remove_participant"
-            android:layout_width="0dp"
-            android:layout_height="38dp"
-            android:layout_weight="1"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/bg_pill_button"
-            android:fontFamily="sans-serif-medium"
-            android:text="- Bớt người"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp" />
-    </LinearLayout>
 
 </LinearLayout>
