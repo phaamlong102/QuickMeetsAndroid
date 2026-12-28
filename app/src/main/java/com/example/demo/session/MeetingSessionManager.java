@@ -398,8 +398,13 @@ public class MeetingSessionManager implements SignalingClient.EventListener, Web
             return false;
         }
         boolean next = !selfMediaState.micEnabled;
+        try {
+            webRtcManager.setMicEnabled(next);
+        } catch (Exception e) {
+            Log.e(TAG, "toggleMic failed", e);
+            return selfMediaState.micEnabled;
+        }
         selfMediaState.micEnabled = next;
-        webRtcManager.setMicEnabled(next);
         emitPresence();
         for (SessionListener l : listeners) l.onParticipantsChanged();
         return next;
@@ -410,8 +415,13 @@ public class MeetingSessionManager implements SignalingClient.EventListener, Web
             return false;
         }
         boolean next = !selfMediaState.cameraEnabled;
+        try {
+            webRtcManager.setCamEnabled(next);
+        } catch (Exception e) {
+            Log.e(TAG, "toggleCamera failed", e);
+            return selfMediaState.cameraEnabled;
+        }
         selfMediaState.cameraEnabled = next;
-        webRtcManager.setCamEnabled(next);
         emitPresence();
         for (SessionListener l : listeners) l.onParticipantsChanged();
         return next;

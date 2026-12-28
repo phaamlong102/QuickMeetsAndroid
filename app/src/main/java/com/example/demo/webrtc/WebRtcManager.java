@@ -591,7 +591,11 @@ public class WebRtcManager {
         if (!micAvailable) return;
         this.micEnabled = enabled;
         if (localAudioTrack != null) {
-            localAudioTrack.setEnabled(enabled);
+            try {
+                localAudioTrack.setEnabled(enabled);
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to toggle local microphone track", e);
+            }
         }
         notifyAllPeersSourcesChanged();
     }
@@ -600,7 +604,11 @@ public class WebRtcManager {
         if (!camAvailable) return;
         this.camEnabled = enabled;
         if (localCameraTrack != null) {
-            localCameraTrack.setEnabled(enabled);
+            try {
+                localCameraTrack.setEnabled(enabled);
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to toggle local camera track", e);
+            }
         }
         if (enabled && cameraNeedsRestart) {
             restartCameraCaptureIfNeeded();
@@ -840,10 +848,8 @@ public class WebRtcManager {
     }
 
     public void removePeer(String peerId) {
-        PeerSession session = peers.remove(peerId);
-        if (session != null) {
-            session.close();
-        }
+        // Detach remote sinks BEFORE closing the PeerSession: pc.dispose() disposes the remote
+        // track wrappers owned by its transceivers, after which removeSink() would throw.
         VideoTrack cam = remoteCameraTracks.remove(peerId);
         VideoSink camSink = remoteCameraSinks.remove(peerId);
         if (cam != null && camSink != null) {
@@ -854,11 +860,19 @@ public class WebRtcManager {
         if (scr != null && scrSink != null) {
             try { scr.removeSink(scrSink); } catch (Exception ignored) {}
         }
+        PeerSession session = peers.remove(peerId);
+        if (session != null) {
+            session.close();
+        }
     }
 
     private void notifyAllPeersSourcesChanged() {
         for (PeerSession session : peers.values()) {
-            session.syncLocalSourcesAndSendMetadata();
+            try {
+                session.syncLocalSourcesAndSendMetadata();
+            } catch (Exception e) {
+                Log.w(TAG, "Unable to sync sources for peer " + session.peerId + ": " + e.getMessage());
+            }
         }
     }
 
@@ -1055,11 +1069,15 @@ public class WebRtcManager {
 
                 @Override
                 public void onTrack(RtpTransceiver transceiver) {
-                    if (closed || transceiver == null) return;
-                    RtpReceiver r = transceiver.getReceiver();
-                    Log.d(TAG, "Peer " + peerId + " onTrack mid=" + transceiver.getMid()
-                            + " kind=" + (r != null && r.track() != null ? r.track().kind() : "null"));
-                    handleIncomingTransceiverTrack(transceiver);
+                    // The callback may arrive on WebRTC's signaling thread, and the wrapper passed
+                    // here is not one of our cached slot wrappers. Never touch state off the main
+                    // thread: re-evaluate our own stable slot wrappers on the main thread instead.
+                    if (closed) return;
+                    mainHandler.post(() -> {
+                        if (closed || pc == null || slots.isEmpty()) return;
+                        Log.d(TAG, "Peer " + peerId + " onTrack -> evaluating " + slots.size() + " slots");
+                        evaluateRemoteTracksFromSlots();
+                    });
                 }
             });
 
@@ -1072,16 +1090,22 @@ public class WebRtcManager {
                 // Only impolite side creates the 4 fixed sendrecv transceivers and initial offer
                 RtpTransceiver.RtpTransceiverInit init =
                         new RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV);
-                for (int i = 0; i < SOURCE_NAMES.length; i++) {
-                    String source = SOURCE_NAMES[i];
-                    MediaStreamTrack track = getLocalTrackForSource(source);
-                    RtpTransceiver t = (track != null)
-                            ? pc.addTransceiver(track, init)
-                            : pc.addTransceiver(SOURCE_KINDS[i], init);
-                    if (t != null) {
-                        slots.put(source, t);
+                try {
+                    for (int i = 0; i < SOURCE_NAMES.length; i++) {
+                        MediaStreamTrack track = getLocalTrackForSource(SOURCE_NAMES[i]);
+                        RtpTransceiver t = (track != null)
+                                ? pc.addTransceiver(track, init)
+                                : pc.addTransceiver(SOURCE_KINDS[i], init);
+                        if (t == null) {
+                            Log.w(TAG, "Peer " + peerId + " addTransceiver returned null for " + SOURCE_NAMES[i]);
+                        }
                     }
+                } catch (Exception e) {
+                    Log.e(TAG, "Peer " + peerId + " failed to add transceivers", e);
                 }
+                // addTransceiver() wrappers are invalidated by the next getTransceivers() call,
+                // so take one stable snapshot now and never call pc.getTransceivers() again.
+                bindTransceiverSlotsFromPeerConnection();
                 enqueue(() -> createAndSendOffer(true));
             }
         }
@@ -1271,22 +1295,69 @@ public class WebRtcManager {
             pendingCandidates.clear();
         }
 
+        /**
+         * Takes ONE snapshot of the PeerConnection's transceivers and stores those wrapper objects
+         * in {@link #slots} for the rest of this PeerSession's lifetime.
+         *
+         * <p>WebRTC's Java API ({@code PeerConnection.getTransceivers()}) disposes every previously
+         * returned RtpTransceiver wrapper (together with its cached RtpSender/RtpReceiver and the
+         * receiver's remote MediaStreamTrack wrapper) each time it is called and returns brand-new
+         * wrappers. Holding wrappers across a second getTransceivers() call therefore leaves
+         * disposed senders in {@link #slots}, which previously crashed with
+         * "IllegalStateException: RtpSender has been disposed" whenever a local source was toggled.
+         * Never call pc.getTransceivers() anywhere else in PeerSession.
+         */
+        private boolean bindTransceiverSlotsFromPeerConnection() {
+            if (closed || pc == null) return false;
+            List<RtpTransceiver> list;
+            try {
+                list = pc.getTransceivers();
+            } catch (Exception e) {
+                Log.e(TAG, "Peer " + peerId + " getTransceivers failed", e);
+                return false;
+            }
+            slots.clear();
+            if (list == null) return false;
+            for (int i = 0; i < SOURCE_NAMES.length && i < list.size(); i++) {
+                RtpTransceiver t = list.get(i);
+                if (t != null) slots.put(SOURCE_NAMES[i], t);
+            }
+            if (slots.size() < SOURCE_NAMES.length) {
+                Log.w(TAG, "Peer " + peerId + " expected " + SOURCE_NAMES.length
+                        + " transceivers but found " + slots.size());
+            }
+            return slots.size() == SOURCE_NAMES.length;
+        }
+
         private void bindOfferedSlots() {
-            if (pc == null) return;
-            List<RtpTransceiver> transceivers = pc.getTransceivers();
-            if (transceivers.size() < SOURCE_NAMES.length) return;
-            for (int i = 0; i < SOURCE_NAMES.length; i++) {
-                String source = SOURCE_NAMES[i];
-                RtpTransceiver t = transceivers.get(i);
-                slots.put(source, t);
+            if (closed || pc == null) return;
+            // Snapshot only once: later renegotiation offers must reuse the same wrapper objects.
+            if (slots.isEmpty()) {
+                bindTransceiverSlotsFromPeerConnection();
+            }
+            for (String source : SOURCE_NAMES) {
+                RtpTransceiver t = slots.get(source);
+                if (t == null) continue;
                 try {
                     t.setDirection(RtpTransceiver.RtpTransceiverDirection.SEND_RECV);
-                } catch (Exception ignored) {}
-                RtpSender sender = t.getSender();
-                MediaStreamTrack track = getLocalTrackForSource(source);
-                if (sender != null && sender.track() != track) {
-                    sender.setTrack(track, false);
+                    RtpSender sender = t.getSender();
+                    MediaStreamTrack track = getLocalTrackForSource(source);
+                    if (sender != null && sender.track() != track) {
+                        sender.setTrack(track, false);
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Peer " + peerId + " failed to bind offered slot " + source, e);
                 }
+            }
+            // Remote tracks announced via onTrack may have arrived before slots were mapped.
+            evaluateRemoteTracksFromSlots();
+        }
+
+        private void evaluateRemoteTracksFromSlots() {
+            if (closed || pc == null) return;
+            for (String source : SOURCE_NAMES) {
+                RtpTransceiver t = slots.get(source);
+                if (t != null) handleIncomingTransceiverTrack(t);
             }
         }
 
@@ -1320,52 +1391,57 @@ public class WebRtcManager {
             remoteSourceActive.putAll(newActive);
             Log.d(TAG, "Peer " + peerId + " acceptMetadata rev=" + rev + " active=" + newActive);
 
-            // Re-classify any already received transceivers using updated mid map
-            if (pc != null) {
-                for (RtpTransceiver t : pc.getTransceivers()) {
-                    handleIncomingTransceiverTrack(t);
-                }
-            }
+            // Re-classify already received transceivers using the updated mid map.
+            // Iterate our stable slot wrappers (NEVER pc.getTransceivers(), which disposes them).
+            evaluateRemoteTracksFromSlots();
         }
 
         private void handleIncomingTransceiverTrack(RtpTransceiver transceiver) {
-            RtpReceiver receiver = transceiver.getReceiver();
-            if (receiver == null || receiver.track() == null) return;
-            MediaStreamTrack track = receiver.track();
-            String mid = transceiver.getMid();
-            String source = mid != null ? midToSource.get(mid) : null;
-            if (source == null && pc != null) {
-                int idx = pc.getTransceivers().indexOf(transceiver);
-                if (idx >= 0 && idx < SOURCE_NAMES.length) {
-                    source = SOURCE_NAMES[idx];
+            if (closed || transceiver == null) return;
+            try {
+                RtpReceiver receiver = transceiver.getReceiver();
+                if (receiver == null) return;
+                MediaStreamTrack track = receiver.track();
+                if (track == null) return;
+                String mid = transceiver.getMid();
+                String source = mid != null ? midToSource.get(mid) : null;
+                if (source == null) {
+                    for (String candidate : SOURCE_NAMES) {
+                        if (slots.get(candidate) == transceiver) {
+                            source = candidate;
+                            break;
+                        }
+                    }
                 }
-            }
-            if (source == null) return;
+                if (source == null) return;
 
-            if ("camera".equals(source) && track instanceof VideoTrack) {
-                VideoTrack vt = (VideoTrack) track;
-                VideoTrack prev = remoteCameraTracks.put(peerId, vt);
-                VideoSink sink = remoteCameraSinks.get(peerId);
-                if (prev != null && prev != vt && sink != null) {
-                    try { prev.removeSink(sink); } catch (Exception ignored) {}
+                if ("camera".equals(source) && track instanceof VideoTrack) {
+                    VideoTrack vt = (VideoTrack) track;
+                    VideoTrack prev = remoteCameraTracks.put(peerId, vt);
+                    VideoSink sink = remoteCameraSinks.get(peerId);
+                    if (prev != null && prev != vt && sink != null) {
+                        try { prev.removeSink(sink); } catch (Exception ignored) {}
+                    }
+                    if (sink != null) {
+                        try { vt.addSink(sink); } catch (Exception ignored) {}
+                    }
+                    boolean active = isRemoteSourceActive("camera");
+                    notifyRemoteVideo(peerId, "camera", active);
+                } else if ("screen".equals(source) && track instanceof VideoTrack) {
+                    VideoTrack vt = (VideoTrack) track;
+                    VideoTrack prev = remoteScreenTracks.put(peerId, vt);
+                    VideoSink sink = remoteScreenSinks.get(peerId);
+                    if (prev != null && prev != vt && sink != null) {
+                        try { prev.removeSink(sink); } catch (Exception ignored) {}
+                    }
+                    if (sink != null) {
+                        try { vt.addSink(sink); } catch (Exception ignored) {}
+                    }
+                    boolean active = isRemoteSourceActive("screen");
+                    notifyRemoteVideo(peerId, "screen", active);
                 }
-                if (sink != null) {
-                    try { vt.addSink(sink); } catch (Exception ignored) {}
-                }
-                boolean active = isRemoteSourceActive("camera");
-                notifyRemoteVideo(peerId, "camera", active);
-            } else if ("screen".equals(source) && track instanceof VideoTrack) {
-                VideoTrack vt = (VideoTrack) track;
-                VideoTrack prev = remoteScreenTracks.put(peerId, vt);
-                VideoSink sink = remoteScreenSinks.get(peerId);
-                if (prev != null && prev != vt && sink != null) {
-                    try { prev.removeSink(sink); } catch (Exception ignored) {}
-                }
-                if (sink != null) {
-                    try { vt.addSink(sink); } catch (Exception ignored) {}
-                }
-                boolean active = isRemoteSourceActive("screen");
-                notifyRemoteVideo(peerId, "screen", active);
+            } catch (Exception e) {
+                Log.w(TAG, "Peer " + peerId + " handleIncomingTransceiverTrack failed", e);
             }
         }
 
@@ -1380,25 +1456,35 @@ public class WebRtcManager {
                     completeTask();
                     return;
                 }
-                for (String source : SOURCE_NAMES) {
-                    RtpTransceiver t = slots.get(source);
-                    if (t != null && t.getSender() != null) {
+                try {
+                    for (String source : SOURCE_NAMES) {
+                        RtpTransceiver t = slots.get(source);
+                        RtpSender sender = t != null ? t.getSender() : null;
+                        if (sender == null) continue;
                         MediaStreamTrack desired = getLocalTrackForSource(source);
-                        if (t.getSender().track() != desired) {
-                            t.getSender().setTrack(desired, false);
+                        if (sender.track() != desired) {
+                            boolean ok = sender.setTrack(desired, false);
+                            if (!ok) {
+                                Log.w(TAG, "Peer " + peerId + " setTrack(" + source + ") returned false");
+                            }
                         }
                     }
-                }
-                localRevision++;
-                if (pc.getLocalDescription() != null) {
-                    JSONObject metadata = buildLocalMetadata();
-                    if (metadata != null) {
-                        try {
-                            JSONObject payload = new JSONObject();
-                            payload.put("media", metadata);
-                            signalEmitter.emitSignal(peerId, payload);
-                        } catch (JSONException ignored) {}
+                    localRevision++;
+                    if (pc.getLocalDescription() != null) {
+                        JSONObject metadata = buildLocalMetadata();
+                        if (metadata != null) {
+                            try {
+                                JSONObject payload = new JSONObject();
+                                payload.put("media", metadata);
+                                signalEmitter.emitSignal(peerId, payload);
+                            } catch (JSONException ignored) {}
+                        }
                     }
+                } catch (Exception e) {
+                    // A disposed wrapper must never take down the UI thread; drop this stale session.
+                    Log.e(TAG, "Peer " + peerId + " syncLocalSourcesAndSendMetadata failed; closing stale session", e);
+                    WebRtcManager.this.removePeer(peerId);
+                    return;
                 }
                 completeTask();
             });
@@ -1424,11 +1510,17 @@ public class WebRtcManager {
             try {
                 JSONArray sources = new JSONArray();
                 Set<String> usedMids = new HashSet<>();
-                for (int i = 0; i < SOURCE_NAMES.length; i++) {
-                    String source = SOURCE_NAMES[i];
+                for (String source : SOURCE_NAMES) {
                     RtpTransceiver t = slots.get(source);
-                    String mid = (t != null && t.getMid() != null && !t.getMid().isEmpty()) ? t.getMid() : null;
-                    if (mid == null) {
+                    String mid = null;
+                    if (t != null) {
+                        try {
+                            mid = t.getMid();
+                        } catch (Exception e) {
+                            Log.w(TAG, "Peer " + peerId + " getMid failed for source=" + source + ": " + e.getMessage());
+                        }
+                    }
+                    if (mid == null || mid.isEmpty()) {
                         Log.w(TAG, "Peer " + peerId + " missing mid for source=" + source + " (skipping metadata)");
                         return null;
                     }
@@ -1447,6 +1539,9 @@ public class WebRtcManager {
                 media.put("sources", sources);
                 return media;
             } catch (JSONException e) {
+                return null;
+            } catch (Exception e) {
+                Log.w(TAG, "Peer " + peerId + " buildLocalMetadata failed: " + e.getMessage());
                 return null;
             }
         }
