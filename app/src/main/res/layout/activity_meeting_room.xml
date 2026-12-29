@@ -9,177 +9,153 @@
     tools:context=".MeetingRoomActivity">
 
     <!-- Scrollable content area -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/meeting_controls_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipChildren="true"
+        app:layout_constraintTop_toTopOf="parent">
+        <!-- Top Header: Meeting info, Participants, Duration / REC -->
+        <LinearLayout
+            android:id="@+id/layout_meeting_code_info"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="12dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif"
+                    android:text="Meeting code"
+                    android:textColor="@color/dark_muted"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tv_meeting_code"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="K7MPQX"
+                    android:textColor="@color/dark_text"
+                    android:textSize="17sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_marginStart="14dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_info" />
+        </LinearLayout>
+
+        <!-- Participants Pill -->
+        <LinearLayout
+            android:id="@+id/btn_participants"
+            android:layout_width="64dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="16dp"
+            android:background="@drawable/bg_participants_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal"
+            app:layout_constraintBottom_toBottomOf="@id/layout_meeting_code_info"
+            app:layout_constraintStart_toEndOf="@id/layout_meeting_code_info"
+            app:layout_constraintTop_toTopOf="@id/layout_meeting_code_info">
+
+            <ImageView
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_people" />
+
+            <TextView
+                android:id="@+id/tv_participants_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="1"
+                android:textColor="@color/dark_text"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- Normal Duration "00:00" -->
+        <TextView
+            android:id="@+id/tv_duration"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="16dp"
+            android:fontFamily="sans-serif"
+            android:text="00:00"
+            android:textColor="@color/dark_muted"
+            android:textSize="13sp"
+            app:layout_constraintBottom_toBottomOf="@id/layout_meeting_code_info"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/layout_meeting_code_info" />
+
+        <!-- REC indicator badge (Figma Node 168:8438) -->
+        <LinearLayout
+            android:id="@+id/layout_rec_indicator"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginEnd="16dp"
+            android:background="@drawable/bg_rec_indicator"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="@id/layout_meeting_code_info"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/layout_meeting_code_info">
+
+            <TextView
+                android:id="@+id/tv_rec_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="● REC 00:24"
+                android:textColor="@color/rec_text"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scroll_content"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:fillViewport="true"
         app:layout_constraintBottom_toTopOf="@id/layout_bottom_toolbar"
-        app:layout_constraintTop_toTopOf="parent">
+        app:layout_constraintTop_toBottomOf="@id/meeting_controls_header">
 
         <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingBottom="24dp">
 
-            <!-- Top Header: Meeting info, Participants, Duration / REC -->
-            <LinearLayout
-                android:id="@+id/layout_meeting_code_info"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="12dp"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent">
-
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif"
-                        android:text="Meeting code"
-                        android:textColor="@color/dark_muted"
-                        android:textSize="11sp" />
-
-                    <TextView
-                        android:id="@+id/tv_meeting_code"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="K7MPQX"
-                        android:textColor="@color/dark_text"
-                        android:textSize="17sp" />
-                </LinearLayout>
-
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_marginStart="14dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_info" />
-            </LinearLayout>
-
-            <!-- Participants Pill -->
-            <LinearLayout
-                android:id="@+id/btn_participants"
-                android:layout_width="64dp"
-                android:layout_height="48dp"
-                android:layout_marginStart="16dp"
-                android:background="@drawable/bg_participants_pill"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="horizontal"
-                app:layout_constraintBottom_toBottomOf="@id/layout_meeting_code_info"
-                app:layout_constraintStart_toEndOf="@id/layout_meeting_code_info"
-                app:layout_constraintTop_toTopOf="@id/layout_meeting_code_info">
-
-                <ImageView
-                    android:layout_width="23dp"
-                    android:layout_height="23dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_people" />
-
-                <TextView
-                    android:id="@+id/tv_participants_count"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="1"
-                    android:textColor="@color/dark_text"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <!-- Normal Duration "00:00" -->
-            <TextView
-                android:id="@+id/tv_duration"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="16dp"
-                android:fontFamily="sans-serif"
-                android:text="00:00"
-                android:textColor="@color/dark_muted"
-                android:textSize="13sp"
-                app:layout_constraintBottom_toBottomOf="@id/layout_meeting_code_info"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="@id/layout_meeting_code_info" />
-
-            <!-- REC indicator badge (Figma Node 168:8438) -->
-            <LinearLayout
-                android:id="@+id/layout_rec_indicator"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginEnd="16dp"
-                android:background="@drawable/bg_rec_indicator"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:visibility="gone"
-                app:layout_constraintBottom_toBottomOf="@id/layout_meeting_code_info"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="@id/layout_meeting_code_info">
-
-                <TextView
-                    android:id="@+id/tv_rec_text"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="● REC 00:24"
-                    android:textColor="@color/rec_text"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
-            <!-- Screen Title -->
-            <TextView
-                android:id="@+id/tv_screen_title"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="20dp"
-                android:layout_marginEnd="16dp"
-                android:fontFamily="sans-serif-medium"
-                android:text="Your meeting is ready"
-                android:textColor="@color/dark_text"
-                android:textSize="16sp"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/layout_meeting_code_info" />
-
-            <!-- Screen Subtitle -->
-            <TextView
-                android:id="@+id/tv_screen_sub"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="4dp"
-                android:layout_marginEnd="16dp"
-                android:fontFamily="sans-serif"
-                android:text="You can invite up to 9 more people"
-                android:textColor="@color/dark_muted"
-                android:textSize="12sp"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/tv_screen_title" />
-
-            <!-- Screen share spotlight card (visible when anyone is sharing) -->
+            <!-- Screen share spotlight (kept visible when meeting controls hide) -->
             <androidx.cardview.widget.CardView
                 android:id="@+id/card_screen_share_spotlight"
                 android:layout_width="0dp"
                 android:layout_height="220dp"
                 android:layout_marginStart="16dp"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="16dp"
                 android:layout_marginEnd="16dp"
                 android:visibility="gone"
                 app:cardBackgroundColor="@color/dark_card"
@@ -187,7 +163,7 @@
                 app:cardElevation="0dp"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/tv_screen_sub">
+                app:layout_constraintTop_toTopOf="parent">
 
                 <FrameLayout
                     android:layout_width="match_parent"
@@ -251,7 +227,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="16dp"
                 android:layout_marginEnd="16dp"
                 android:nestedScrollingEnabled="false"
                 android:visibility="gone"
@@ -282,13 +258,15 @@
                     <org.webrtc.SurfaceViewRenderer
                         android:id="@+id/local_video_renderer"
                         android:layout_width="match_parent"
-                        android:layout_height="312dp" />
+                        android:layout_height="match_parent"
+                        android:layout_marginBottom="34dp" />
 
                     <!-- Avatar Illustration fallback -->
                     <ImageView
                         android:id="@+id/iv_meeting_avatar"
                         android:layout_width="match_parent"
-                        android:layout_height="312dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginBottom="34dp"
                         android:importantForAccessibility="no"
                         android:scaleType="centerCrop"
                         android:src="@drawable/ic_avatar_meeting"
@@ -298,7 +276,8 @@
                     <FrameLayout
                         android:id="@+id/layout_meeting_camera_off"
                         android:layout_width="match_parent"
-                        android:layout_height="312dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginBottom="34dp"
                         android:background="@color/dark_card"
                         android:visibility="gone">
 

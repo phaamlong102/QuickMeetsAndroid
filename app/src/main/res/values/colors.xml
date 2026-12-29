@@ -4,6 +4,7 @@
     <color name="white">#FFFFFFFF</color>
     <color name="screen_background">#FAFBFE</color>
     <color name="primary">#5865D9</color>
+    <color name="quickmeets_icon_background">#535FD6</color>
     <color name="primary_light">#EEF0FF</color>
     <color name="border_color">#DFE3EE</color>
     <color name="text_primary">#20283F</color>

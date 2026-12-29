@@ -139,7 +139,7 @@
                             android:layout_height="wrap_content"
                             android:layout_gravity="center"
                             android:fontFamily="sans-serif-medium"
-                            android:text="LN"
+                            android:text="G"
                             android:textColor="#F4F5FA"
                             android:textSize="22sp" />
                     </FrameLayout>
@@ -166,7 +166,7 @@
                     android:layout_marginStart="14dp"
                     android:layout_marginBottom="12dp"
                     android:fontFamily="sans-serif"
-                    android:text="You · Linh Nguyen"
+                    android:text="You · Guest"
                     android:textColor="#F4F5FA"
                     android:textSize="11sp" />
             </FrameLayout>
@@ -286,7 +286,8 @@
                         android:layout_height="24dp"
                         android:layout_gravity="center"
                         android:importantForAccessibility="no"
-                        android:src="@drawable/ic_settings_outline" />
+                        android:src="@drawable/ic_settings"
+                        app:tint="@color/primary" />
                 </FrameLayout>
 
                 <TextView
@@ -350,7 +351,6 @@
                 android:importantForAutofill="no"
                 android:inputType="textPersonName|textCapWords"
                 android:maxLines="1"
-                android:text="Linh Nguyen"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_hint"
                 android:textSize="14sp" />

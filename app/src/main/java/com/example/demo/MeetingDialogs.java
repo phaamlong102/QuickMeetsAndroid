@@ -103,24 +103,15 @@ public class MeetingDialogs {
             window.setGravity(Gravity.BOTTOM);
         }
 
-        TextView tvSubtitle = dialog.findViewById(R.id.tv_participants_dialog_subtitle);
-        TextView tvFooter = dialog.findViewById(R.id.tv_participants_dialog_footer);
         LinearLayout container = dialog.findViewById(R.id.layout_participants_list);
+        View scrollView = dialog.findViewById(R.id.scroll_participants);
         View closeBtn = dialog.findViewById(R.id.btn_close_participants_dialog);
         if (closeBtn != null) closeBtn.setOnClickListener(v -> dialog.dismiss());
-
-        if (tvFooter != null) {
-            tvFooter.setText("Each person controls their own mic and camera.");
-        }
 
         Runnable populate = () -> {
             if (container == null) return;
             container.removeAllViews();
             List<PeerInfo> remotePeers = session.getRemotePeers();
-            int total = 1 + remotePeers.size();
-            if (tvSubtitle != null) {
-                tvSubtitle.setText(total + " of 10 · device icons show status");
-            }
 
             LayoutInflater inflater = LayoutInflater.from(activity);
             String selfName = session.getDisplayName().isEmpty() ? "You" : session.getDisplayName();
@@ -133,6 +124,15 @@ public class MeetingDialogs {
                 container.addView(divider);
                 addParticipantRow(activity, inflater, container, p.displayName, false, p.mediaState);
             }
+            // Rows have explicit resource heights. Recompute the sheet's bound on every
+            // update, rather than retaining a short viewport after more people join.
+            int rowsHeight = 0;
+            for (int i = 0; i < container.getChildCount(); i++)
+                rowsHeight += Math.max(0, container.getChildAt(i).getLayoutParams().height);
+            int maxHeight = Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.55f);
+            ViewGroup.LayoutParams lp = scrollView.getLayoutParams();
+            int height = Math.min(rowsHeight, maxHeight);
+            if (lp.height != height) { lp.height = height; scrollView.setLayoutParams(lp); }
         };
 
         populate.run();
@@ -147,14 +147,6 @@ public class MeetingDialogs {
         };
         session.addListener(liveListener);
         dialog.setOnDismissListener(d -> session.removeListener(liveListener));
-
-        View scrollView = dialog.findViewById(R.id.scroll_participants);
-        if (scrollView != null && session.getTotalParticipantCount() >= 6) {
-            int maxHeight = (int) (activity.getResources().getDisplayMetrics().heightPixels * 0.55);
-            ViewGroup.LayoutParams lp = scrollView.getLayoutParams();
-            lp.height = maxHeight;
-            scrollView.setLayoutParams(lp);
-        }
 
         dialog.show();
     }

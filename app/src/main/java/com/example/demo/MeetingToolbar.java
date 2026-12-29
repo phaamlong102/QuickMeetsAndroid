@@ -9,7 +9,7 @@ import androidx.core.content.ContextCompat;
 
 import com.example.demo.session.MeetingSessionManager;
 
-/** Shared rendering rules for the local controls in gallery and focused view. */
+/** Shared rendering rules for meeting controls and participant mic indicators. */
 final class MeetingToolbar {
     private MeetingToolbar() { }
 
@@ -21,6 +21,14 @@ final class MeetingToolbar {
     static void renderCamera(View background, ImageView icon, TextView label, boolean enabled) {
         renderMedia(background, icon, label, enabled, R.drawable.ic_camera_outline,
                 R.drawable.ic_camera_off, "Cam on", "Cam off");
+    }
+
+    static void renderParticipantMic(ImageView icon, boolean enabled) {
+        icon.setImageResource(enabled ? R.drawable.ic_mic_on : R.drawable.ic_mic_off);
+        icon.setImageTintList(ColorStateList.valueOf(ContextCompat.getColor(icon.getContext(),
+                enabled ? R.color.primary : R.color.dark_muted)));
+        icon.setContentDescription(icon.getContext().getString(enabled
+                ? R.string.participant_mic_on : R.string.participant_mic_muted));
     }
 
     private static void renderMedia(View background, ImageView icon, TextView label,

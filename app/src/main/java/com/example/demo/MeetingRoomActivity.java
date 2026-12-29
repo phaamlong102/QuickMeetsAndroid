@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
+import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.ImageView;
@@ -75,6 +76,7 @@ public class MeetingRoomActivity extends AppCompatActivity implements MeetingSes
             Color.parseColor("#20233B")
     };
 
+    private MeetingControlsVisibilityController controlsVisibility;
     private MeetingSessionManager session;
     private String meetingCode = "";
     private String userName = "Guest";
@@ -83,8 +85,6 @@ public class MeetingRoomActivity extends AppCompatActivity implements MeetingSes
     private TextView tvMeetingCode;
     private TextView tvParticipantsCount;
     private TextView tvDuration;
-    private TextView tvScreenTitle;
-    private TextView tvScreenSub;
 
     // 1-person views
     private View cardVideoTile;
@@ -170,11 +170,18 @@ public class MeetingRoomActivity extends AppCompatActivity implements MeetingSes
         bindViews();
         setupGrid();
         setupEvents();
+        controlsVisibility = new MeetingControlsVisibilityController(findViewById(R.id.meeting_room_root),
+                findViewById(R.id.meeting_controls_header), findViewById(R.id.layout_bottom_toolbar),
+                savedInstanceState, released -> {
+                    resizeTile(cardVideoTile, 346, released);
+                    gridAdapter.resizeTiles(rvParticipants, released, availableCameraHeight());
+                });
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                MeetingDialogs.showLeaveDialog(MeetingRoomActivity.this, meetingCode, userName);
+                if (!controlsVisibility.revealForBack())
+                    MeetingDialogs.showLeaveDialog(MeetingRoomActivity.this, meetingCode, userName);
             }
         });
 
@@ -182,6 +189,43 @@ public class MeetingRoomActivity extends AppCompatActivity implements MeetingSes
         if (showDialog && session.getTotalParticipantCount() == 1) {
             findViewById(R.id.meeting_room_root).post(this::showMeetingCreatedDialog);
         }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (controlsVisibility != null && controlsVisibility.dispatchTouchEvent(event)) {
+            MotionEvent cancel = MotionEvent.obtain(event);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            return true;
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        if (controlsVisibility != null) controlsVisibility.save(state);
+        super.onSaveInstanceState(state);
+    }
+
+    private void resizeTile(View tile, int baseDp, int released) {
+        int base = Math.round(baseDp * getResources().getDisplayMetrics().density);
+        int height = Math.max(base, Math.min(base + released, availableCameraHeight()));
+        android.view.ViewGroup.LayoutParams lp = tile.getLayoutParams();
+        if (lp.height != height) { lp.height = height; tile.setLayoutParams(lp); }
+    }
+
+    private int availableCameraHeight() {
+        View root = findViewById(R.id.meeting_room_root);
+        int reserved = Math.round(40 * getResources().getDisplayMetrics().density);
+        if (layoutInviteCard.getVisibility() == View.VISIBLE)
+            reserved += layoutInviteCard.getHeight() + Math.round(16 * getResources().getDisplayMetrics().density);
+        if (cardScreenShareSpotlight.getVisibility() == View.VISIBLE)
+            reserved += cardScreenShareSpotlight.getHeight() + Math.round(16 * getResources().getDisplayMetrics().density);
+        return root.getHeight() - root.getPaddingTop() - root.getPaddingBottom() - reserved
+                - findViewById(R.id.meeting_controls_header).getLayoutParams().height
+                - findViewById(R.id.layout_bottom_toolbar).getLayoutParams().height;
     }
 
     @Override
@@ -213,6 +257,7 @@ public class MeetingRoomActivity extends AppCompatActivity implements MeetingSes
         timerHandler.removeCallbacks(timerRunnable);
         session.removeListener(this);
         unbindLocalAndScreenRenderers();
+        if (controlsVisibility != null) controlsVisibility.settle();
         super.onStop();
     }
 
@@ -235,8 +280,6 @@ public class MeetingRoomActivity extends AppCompatActivity implements MeetingSes
         tvMeetingCode = findViewById(R.id.tv_meeting_code);
         tvParticipantsCount = findViewById(R.id.tv_participants_count);
         tvDuration = findViewById(R.id.tv_duration);
-        tvScreenTitle = findViewById(R.id.tv_screen_title);
-        tvScreenSub = findViewById(R.id.tv_screen_sub);
 
         cardVideoTile = findViewById(R.id.card_video_tile);
         localVideoRenderer = findViewById(R.id.local_video_renderer);
@@ -407,8 +450,6 @@ public class MeetingRoomActivity extends AppCompatActivity implements MeetingSes
         MediaState selfState = session.getSelfMediaState();
         if (total <= 1) {
             // Single-person MeetingRoom view (with Invite card)
-            tvScreenTitle.setText("Your meeting is ready");
-            tvScreenSub.setText("You can invite up to 9 more people");
             cardVideoTile.setVisibility(View.VISIBLE);
             layoutInviteCard.setVisibility(View.VISIBLE);
             rvParticipants.setVisibility(View.GONE);
@@ -416,8 +457,6 @@ public class MeetingRoomActivity extends AppCompatActivity implements MeetingSes
             updateSinglePersonTile(selfState);
         } else {
             // Multi-peer live grid
-            tvScreenTitle.setText("In meeting");
-            tvScreenSub.setText(total + " people · tap a tile to focus");
             cardVideoTile.setVisibility(View.GONE);
             layoutInviteCard.setVisibility(View.GONE);
             rvParticipants.setVisibility(View.VISIBLE);
@@ -474,6 +513,7 @@ public class MeetingRoomActivity extends AppCompatActivity implements MeetingSes
         rvParticipants.post(() -> {
             if (gridAdapter != null) {
                 gridAdapter.updateData(gridItems, rvParticipants.getWidth());
+                if (controlsVisibility != null) controlsVisibility.refreshLayout();
             }
         });
     }

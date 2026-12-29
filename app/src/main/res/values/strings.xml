@@ -1,3 +1,5 @@
 <resources>
-    <string name="app_name">Demo</string>
+    <string name="app_name">QuickMeets</string>
+    <string name="participant_mic_on">Microphone on</string>
+    <string name="participant_mic_muted">Microphone muted</string>
 </resources>

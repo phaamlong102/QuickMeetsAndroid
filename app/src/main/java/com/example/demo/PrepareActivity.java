@@ -262,7 +262,7 @@ public class PrepareActivity extends AppCompatActivity {
     }
     private String getInitials(String name) {
         if (name == null || name.trim().isEmpty()) {
-            return "LN";
+            return "G";
         }
         String[] parts = name.trim().split("\\s+");
         if (parts.length == 1) {

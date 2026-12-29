@@ -9,203 +9,180 @@
     tools:context=".MeetingFocusedActivity">
 
     <!-- Scrollable content -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/meeting_controls_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipChildren="true"
+        app:layout_constraintTop_toTopOf="parent">
+        <!-- Top Header: Meeting info, Participants, Duration (Figma Node 135:14583) -->
+        <LinearLayout
+            android:id="@+id/layout_meeting_info_focused"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="12dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif"
+                    android:text="Meeting code"
+                    android:textColor="@color/dark_muted"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tv_meeting_code_focused"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="K7MPQX"
+                    android:textColor="@color/dark_text"
+                    android:textSize="17sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_marginStart="14dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_info" />
+        </LinearLayout>
+
+        <!-- Participants Pill -->
+        <LinearLayout
+            android:id="@+id/btn_participants_focused"
+            android:layout_width="64dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="16dp"
+            android:background="@drawable/bg_participants_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal"
+            app:layout_constraintBottom_toBottomOf="@id/layout_meeting_info_focused"
+            app:layout_constraintStart_toEndOf="@id/layout_meeting_info_focused"
+            app:layout_constraintTop_toTopOf="@id/layout_meeting_info_focused">
+
+            <ImageView
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_people" />
+
+            <TextView
+                android:id="@+id/tv_focused_participant_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="1"
+                android:textColor="@color/dark_text"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- Duration from the active meeting session -->
+        <TextView
+            android:id="@+id/tv_duration_focused"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="16dp"
+            android:fontFamily="sans-serif"
+            android:text="00:00"
+            android:textColor="@color/dark_muted"
+            android:textSize="13sp"
+            app:layout_constraintBottom_toBottomOf="@id/layout_meeting_info_focused"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/layout_meeting_info_focused" />
+
+        <!-- REC indicator badge (● REC 00:24) -->
+        <LinearLayout
+            android:id="@+id/layout_rec_indicator_focused"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginEnd="16dp"
+            android:background="@drawable/bg_rec_indicator"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="@id/layout_meeting_info_focused"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/layout_meeting_info_focused">
+
+            <TextView
+                android:id="@+id/tv_rec_text_focused"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="● REC 00:24"
+                android:textColor="#FFA8B8"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Back to gallery button (Figma Node 135:14599) -->
+        <LinearLayout
+            android:id="@+id/btn_back_to_gallery"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_participants_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="16dp"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/layout_meeting_info_focused">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_back_arrow"
+                app:tint="@color/dark_text" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="Back to gallery"
+                android:textColor="@color/dark_text"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scroll_focused"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:fillViewport="true"
         app:layout_constraintBottom_toTopOf="@id/layout_bottom_toolbar_focused"
-        app:layout_constraintTop_toTopOf="parent">
+        app:layout_constraintTop_toBottomOf="@id/meeting_controls_header">
 
         <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingBottom="24dp">
-
-            <!-- Top Header: Meeting info, Participants, Duration (Figma Node 135:14583) -->
-            <LinearLayout
-                android:id="@+id/layout_meeting_info_focused"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="12dp"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent">
-
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif"
-                        android:text="Meeting code"
-                        android:textColor="@color/dark_muted"
-                        android:textSize="11sp" />
-
-                    <TextView
-                        android:id="@+id/tv_meeting_code_focused"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="K7MPQX"
-                        android:textColor="@color/dark_text"
-                        android:textSize="17sp" />
-                </LinearLayout>
-
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_marginStart="14dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_info" />
-            </LinearLayout>
-
-            <!-- Participants Pill -->
-            <LinearLayout
-                android:id="@+id/btn_participants_focused"
-                android:layout_width="64dp"
-                android:layout_height="48dp"
-                android:layout_marginStart="16dp"
-                android:background="@drawable/bg_participants_pill"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="horizontal"
-                app:layout_constraintBottom_toBottomOf="@id/layout_meeting_info_focused"
-                app:layout_constraintStart_toEndOf="@id/layout_meeting_info_focused"
-                app:layout_constraintTop_toTopOf="@id/layout_meeting_info_focused">
-
-                <ImageView
-                    android:layout_width="23dp"
-                    android:layout_height="23dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_people" />
-
-                <TextView
-                    android:id="@+id/tv_focused_participant_count"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="1"
-                    android:textColor="@color/dark_text"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <!-- Duration "12:48" -->
-            <TextView
-                android:id="@+id/tv_duration_focused"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="16dp"
-                android:fontFamily="sans-serif"
-                android:text="12:48"
-                android:textColor="@color/dark_muted"
-                android:textSize="13sp"
-                app:layout_constraintBottom_toBottomOf="@id/layout_meeting_info_focused"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="@id/layout_meeting_info_focused" />
-
-            <!-- REC indicator badge (● REC 00:24) -->
-            <LinearLayout
-                android:id="@+id/layout_rec_indicator_focused"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginEnd="16dp"
-                android:background="@drawable/bg_rec_indicator"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:visibility="gone"
-                app:layout_constraintBottom_toBottomOf="@id/layout_meeting_info_focused"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="@id/layout_meeting_info_focused">
-
-                <TextView
-                    android:id="@+id/tv_rec_text_focused"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="● REC 00:24"
-                    android:textColor="#FFA8B8"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Title & Subtitle (Figma Node 135:14597) -->
-            <TextView
-                android:id="@+id/tv_focused_title"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="20dp"
-                android:layout_marginEnd="16dp"
-                android:fontFamily="sans-serif-medium"
-                android:text="Focused view"
-                android:textColor="@color/dark_text"
-                android:textSize="16sp"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/layout_meeting_info_focused" />
-
-            <TextView
-                android:id="@+id/tv_focused_sub"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="4dp"
-                android:layout_marginEnd="16dp"
-                android:fontFamily="sans-serif"
-                android:text="Maya Chen · camera on"
-                android:textColor="@color/dark_muted"
-                android:textSize="12sp"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/tv_focused_title" />
-
-            <!-- Back to gallery button (Figma Node 135:14599) -->
-            <LinearLayout
-                android:id="@+id/btn_back_to_gallery"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_participants_pill"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="16dp"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/tv_focused_sub">
-
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_back_arrow"
-                    app:tint="@color/dark_text" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="Back to gallery"
-                    android:textColor="@color/dark_text"
-                    android:textSize="13sp" />
-            </LinearLayout>
 
             <!-- Large Focused Video Tile (338dp height - Figma Node 135:14605) -->
             <androidx.cardview.widget.CardView
@@ -220,7 +197,7 @@
                 app:cardElevation="0dp"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/btn_back_to_gallery">
+                app:layout_constraintTop_toTopOf="parent">
 
                 <FrameLayout
                     android:layout_width="match_parent"
@@ -229,12 +206,14 @@
                     <org.webrtc.SurfaceViewRenderer
                         android:id="@+id/surface_focused_video"
                         android:layout_width="match_parent"
-                        android:layout_height="306dp" />
+                        android:layout_height="match_parent"
+                        android:layout_marginBottom="32dp" />
 
                     <ImageView
                         android:id="@+id/iv_avatar_focused"
                         android:layout_width="match_parent"
-                        android:layout_height="306dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginBottom="32dp"
                         android:importantForAccessibility="no"
                         android:scaleType="centerCrop"
                         android:src="@drawable/ic_avatar_maya"
@@ -244,7 +223,8 @@
                     <FrameLayout
                         android:id="@+id/layout_camera_off_focused"
                         android:layout_width="match_parent"
-                        android:layout_height="306dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginBottom="32dp"
                         android:background="@color/dark_card"
                         android:visibility="gone">
 
@@ -298,8 +278,9 @@
                             android:id="@+id/iv_focused_status_icon"
                             android:layout_width="17dp"
                             android:layout_height="17dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_audio_wave" />
+                            android:contentDescription="@string/participant_mic_muted"
+                            android:src="@drawable/ic_mic_off"
+                            app:tint="@color/dark_muted" />
                     </LinearLayout>
                 </FrameLayout>
             </androidx.cardview.widget.CardView>

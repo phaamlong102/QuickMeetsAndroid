@@ -61,18 +61,20 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/btn_settings">
 
-            <ImageView
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/iv_brand_logo"
+                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.QuickMeets.Logo"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:importantForAccessibility="no"
-                android:src="@drawable/ic_brand_mark" />
+                android:src="@drawable/quickmeets_logo" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:fontFamily="sans-serif"
-                android:text="QuickMeets"
+                android:text="@string/app_name"
                 android:textColor="@color/text_primary"
                 android:textSize="26sp" />
         </LinearLayout>

@@ -12,6 +12,7 @@ import android.os.SystemClock;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.ImageView;
+import android.widget.EditText;
 import android.widget.TextView;
 
 import androidx.lifecycle.Lifecycle;
@@ -33,6 +34,9 @@ import org.webrtc.SurfaceViewRenderer;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -76,8 +80,120 @@ public class MediaControlsRegressionTest {
     }
 
     @Test
-    public void galleryMatchesMicAndCameraStylingInEveryState() {
-        try (ActivityScenario<MeetingRoomActivity> scenario = ActivityScenario.launch(MeetingRoomActivity.class)) {
+    public void focusedTimerTicksAndKeepsTheGallerySessionStartAcrossLifecycleChanges() throws Exception {
+        long start = System.currentTimeMillis() - 65000L;
+        field("meetingStartTimeMs").setLong(session, start);
+        try (ActivityScenario<MeetingFocusedActivity> focused = ActivityScenario.launch(focusIntent(true))) {
+            AtomicReference<Long> first = new AtomicReference<>();
+            focused.onActivity(activity -> {
+                TextView duration = activity.findViewById(R.id.tv_duration_focused);
+                assertSessionDuration(duration, start);
+                first.set(durationSeconds(duration));
+            });
+            SystemClock.sleep(2200L);
+            focused.onActivity(activity -> {
+                TextView duration = activity.findViewById(R.id.tv_duration_focused);
+                assertTrue("Focused timer must advance", durationSeconds(duration) > first.get());
+                assertSessionDuration(duration, start);
+            });
+            focused.moveToState(Lifecycle.State.CREATED);
+            SystemClock.sleep(1200L);
+            focused.moveToState(Lifecycle.State.RESUMED);
+            focused.onActivity(activity -> assertSessionDuration(activity.findViewById(R.id.tv_duration_focused), start));
+            focused.recreate();
+            focused.onActivity(activity -> assertSessionDuration(activity.findViewById(R.id.tv_duration_focused), start));
+        }
+        // A second ActivityScenario.launch clears the task. Navigate through the app
+        // instead so Back really returns to the same gallery instance.
+        android.app.Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        android.app.Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(
+                MeetingFocusedActivity.class.getName(), null, false);
+        try (ActivityScenario<MeetingRoomActivity> gallery = ActivityScenario.launch(MeetingRoomActivity.class)) {
+            gallery.onActivity(activity -> {
+                assertSessionDuration(activity.findViewById(R.id.tv_duration), start);
+                activity.startActivity(focusIntent(true));
+            });
+            android.app.Activity focus = instrumentation.waitForMonitorWithTimeout(monitor, 5000L);
+            assertNotNull("Gallery must open focused view", focus);
+            instrumentation.waitForIdleSync();
+            instrumentation.runOnMainSync(() -> {
+                assertSessionDuration(focus.findViewById(R.id.tv_duration_focused), start);
+                focus.findViewById(R.id.btn_back_to_gallery).performClick();
+            });
+            instrumentation.waitForIdleSync();
+            gallery.onActivity(activity -> assertSessionDuration(activity.findViewById(R.id.tv_duration), start));
+        } finally {
+            instrumentation.removeMonitor(monitor);
+        }
+        assertEquals("Navigation must keep the existing session clock", start, session.getMeetingStartTimeMs());
+    }
+
+    @Test
+    public void freshCreateAndJoinStartWithAnEmptyNameAndHint() {
+        try (ActivityScenario<PrepareActivity> create = ActivityScenario.launch(PrepareActivity.class)) {
+            create.onActivity(activity -> assertFreshNameForm(activity, R.id.btn_action_meeting));
+        }
+        Intent intent = new Intent(context, JoinPrepareActivity.class)
+                .putExtra(JoinPrepareActivity.EXTRA_MEETING_CODE, "ABC123");
+        try (ActivityScenario<JoinPrepareActivity> join = ActivityScenario.launch(intent)) {
+            join.onActivity(activity -> assertFreshNameForm(activity, R.id.btn_action_join));
+        }
+        assertFalse("Blank names must not create/join a room", session.isInRoom());
+    }
+
+    @Test
+    public void enteredNamesAndExplicitRejoinNameSurviveRecreation() {
+        try (ActivityScenario<PrepareActivity> create = ActivityScenario.launch(PrepareActivity.class)) {
+            create.onActivity(activity -> ((EditText) activity.findViewById(R.id.et_name)).setText("My Name"));
+            create.recreate();
+            create.onActivity(activity -> assertName(activity, "My Name"));
+        }
+        Intent intent = new Intent(context, JoinPrepareActivity.class)
+                .putExtra(JoinPrepareActivity.EXTRA_MEETING_CODE, "ABC123")
+                .putExtra(JoinPrepareActivity.EXTRA_USER_NAME, "Rejoin Name");
+        try (ActivityScenario<JoinPrepareActivity> join = ActivityScenario.launch(intent)) {
+            join.onActivity(activity -> {
+                assertName(activity, "Rejoin Name");
+                ((EditText) activity.findViewById(R.id.et_name)).setText("Edited Name");
+            });
+            join.recreate();
+            join.onActivity(activity -> assertName(activity, "Edited Name"));
+        }
+    }
+
+    private void assertFreshNameForm(android.app.Activity activity, int actionId) {
+        EditText name = activity.findViewById(R.id.et_name);
+        assertEquals("", name.getText().toString());
+        assertEquals("Enter your name", name.getHint().toString());
+        assertEquals("You · Guest", ((TextView) activity.findViewById(R.id.tv_preview_user)).getText().toString());
+        activity.findViewById(actionId).performClick();
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.tv_name_error).getVisibility());
+        assertFalse(activity.isFinishing());
+    }
+
+    private void assertName(android.app.Activity activity, String expected) {
+        assertEquals(expected, ((EditText) activity.findViewById(R.id.et_name)).getText().toString());
+        assertEquals("You · " + expected,
+                ((TextView) activity.findViewById(R.id.tv_preview_user)).getText().toString());
+    }
+
+    private long durationSeconds(TextView view) {
+        String[] parts = view.getText().toString().split(":");
+        return Long.parseLong(parts[0]) * 60L + Long.parseLong(parts[1]);
+    }
+
+    private void assertSessionDuration(TextView view, long start) {
+        long expected = (System.currentTimeMillis() - start) / 1000L;
+        assertTrue("Duration differs from the session: " + view.getText(),
+                Math.abs(durationSeconds(view) - expected) <= 1L);
+    }
+
+    @Test
+    public void galleryMatchesMicAndCameraStylingInEveryState() throws Exception {
+        Intent intent = new Intent(context, MeetingRoomActivity.class)
+                .putExtra(MeetingRoomActivity.EXTRA_MEETING_CODE, "ABC123")
+                .putExtra(MeetingRoomActivity.EXTRA_USER_NAME, "Test");
+        try (ActivityScenario<MeetingRoomActivity> scenario = ActivityScenario.launch(intent)) {
             scenario.onActivity(activity -> {
                 for (boolean mic : new boolean[]{false, true}) {
                     for (boolean cam : new boolean[]{false, true}) {
@@ -93,6 +209,24 @@ public class MediaControlsRegressionTest {
                     }
                 }
             });
+            if (screenshotsRequested()) {
+                scenario.onActivity(activity -> {
+                    setMedia(false, false);
+                    activity.onParticipantsChanged();
+                });
+                captureUiIfRequested(scenario, "compact-solo");
+                @SuppressWarnings("unchecked")
+                Map<String, PeerInfo> peers = (Map<String, PeerInfo>) field("peers").get(session);
+                peers.put("remote", new PeerInfo("remote", "Remote", new MediaState(false, false, true, true, false)));
+                scenario.onActivity(MeetingRoomActivity::onParticipantsChanged);
+                captureUiIfRequested(scenario, "compact-two");
+                // Layout fixture only: display the spotlight without starting screen capture/signaling.
+                scenario.onActivity(activity -> {
+                    activity.findViewById(R.id.card_screen_share_spotlight).setVisibility(View.VISIBLE);
+                    ((TextView) activity.findViewById(R.id.tv_screen_share_label)).setText("Remote is sharing");
+                });
+                captureUiIfRequested(scenario, "compact-two-spotlight-layout");
+            }
         }
     }
 
@@ -110,9 +244,24 @@ public class MediaControlsRegressionTest {
                             activity.findViewById(R.id.tv_toolbar_mic_focused), enabled, "Mic");
                     assertControl(activity.findViewById(R.id.frame_cam_bg_focused),
                             activity.findViewById(R.id.tv_toolbar_cam_focused), enabled, "Cam");
-                    assertEquals("Remote · camera on", ((TextView) activity.findViewById(R.id.tv_focused_sub)).getText().toString());
+                    assertParticipantMic(activity.findViewById(R.id.iv_focused_status_icon), false);
+                }
+                for (boolean remoteMic : new boolean[]{true, false, true}) {
+                    peers.get("remote").mediaState.micEnabled = remoteMic;
+                    activity.onParticipantsChanged();
+                    assertParticipantMic(activity.findViewById(R.id.iv_focused_status_icon), remoteMic);
+                    assertTrue("Local camera toggles must preserve the remote camera state",
+                            peers.get("remote").mediaState.cameraEnabled);
                 }
             });
+            if (screenshotsRequested()) {
+                scenario.onActivity(activity -> {
+                    peers.get("remote").mediaState.micEnabled = false;
+                    setMedia(true, false);
+                    activity.onParticipantsChanged();
+                });
+                captureUiIfRequested(scenario, "compact-focus-remote-muted-local-on");
+            }
         }
     }
 
@@ -142,8 +291,10 @@ public class MediaControlsRegressionTest {
                             activity.findViewById(R.id.tv_toolbar_mic_focused), enabled, "Mic");
                     assertControl(activity.findViewById(R.id.frame_cam_bg_focused),
                             activity.findViewById(R.id.tv_toolbar_cam_focused), enabled, "Cam");
+                    assertParticipantMic(activity.findViewById(R.id.iv_focused_status_icon), enabled);
                 }
             });
+            captureUiIfRequested(scenario, "compact-focus-self-muted");
         }
     }
 
@@ -246,11 +397,355 @@ public class MediaControlsRegressionTest {
                 activity.findViewById(R.id.layout_camera_off_avatar).getVisibility()));
     }
 
+    @Test
+    public void focusedChromeTouchBackResizeAndRecreationKeepSessionRunning() throws Exception {
+        long start = System.currentTimeMillis() - 65000L;
+        field("meetingStartTimeMs").setLong(session, start);
+        setMedia(false, false);
+        try (ActivityScenario<MeetingFocusedActivity> screen = ActivityScenario.launch(focusIntent(true))) {
+            SystemClock.sleep(300);
+            AtomicReference<Integer> height = new AtomicReference<>();
+            screen.onActivity(a -> height.set(a.findViewById(R.id.card_tile_focused).getHeight()));
+            captureUiIfRequested(screen, "chrome-focus-visible");
+            tapEmptyMargin(screen, R.id.card_tile_focused);
+            screen.onActivity(a -> {
+                assertChrome(a, R.id.layout_bottom_toolbar_focused, true);
+                assertTrue(a.findViewById(R.id.card_tile_focused).getHeight() > height.get());
+                assertEquals(a.findViewById(R.id.card_tile_focused).getHeight() - dp(32),
+                        a.findViewById(R.id.layout_camera_off_focused).getHeight());
+            });
+            captureUiIfRequested(screen, "chrome-focus-hidden");
+            screen.recreate();
+            SystemClock.sleep(300);
+            screen.onActivity(a -> assertChrome(a, R.id.layout_bottom_toolbar_focused, true));
+            screen.onActivity(a -> a.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
+            SystemClock.sleep(500);
+            screen.onActivity(a -> assertChrome(a, R.id.layout_bottom_toolbar_focused, true));
+            screen.onActivity(a -> a.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
+            SystemClock.sleep(500);
+            screen.moveToState(Lifecycle.State.CREATED);
+            SystemClock.sleep(1200);
+            screen.moveToState(Lifecycle.State.RESUMED);
+            screen.onActivity(a -> {
+                assertChrome(a, R.id.layout_bottom_toolbar_focused, true);
+                assertSessionDuration(a.findViewById(R.id.tv_duration_focused), start);
+            });
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+            SystemClock.sleep(300);
+            screen.onActivity(a -> {
+                assertChrome(a, R.id.layout_bottom_toolbar_focused, false);
+                assertEquals((int) height.get(), a.findViewById(R.id.card_tile_focused).getHeight());
+            });
+            // A drag is scrolling, never a tap-to-hide.
+            dragMargin(screen, R.id.card_tile_focused);
+            screen.onActivity(a -> assertChrome(a, R.id.layout_bottom_toolbar_focused, false));
+        }
+    }
+
+    @Test
+    public void galleryChromeRestoringTileTapDoesNotOpenFocusAndButtonsKeepTheirClicks() throws Exception {
+        setMedia(false, false);
+        try (ActivityScenario<MeetingRoomActivity> screen = ActivityScenario.launch(MeetingRoomActivity.class)) {
+            screen.onActivity(a -> {
+                try {
+                    Method ensure = MeetingSessionManager.class.getDeclaredMethod("ensureWebRtc", Context.class);
+                    ensure.setAccessible(true); ensure.invoke(session, a);
+                } catch (Exception e) { throw new AssertionError(e); }
+                session.getWebRtcManager().prepareLocalMedia(false, false);
+                setMedia(false, false); a.onParticipantsChanged();
+            });
+            SystemClock.sleep(300);
+            AtomicReference<Integer> height = new AtomicReference<>();
+            screen.onActivity(a -> height.set(a.findViewById(R.id.card_video_tile).getHeight()));
+            captureUiIfRequested(screen, "chrome-solo-visible");
+            tapEmptyMargin(screen, R.id.card_video_tile);
+            screen.onActivity(a -> {
+                assertChrome(a, R.id.layout_bottom_toolbar, true);
+                assertTrue(a.findViewById(R.id.card_video_tile).getHeight() > height.get());
+                assertEquals(a.findViewById(R.id.card_video_tile).getHeight() - dp(34),
+                        a.findViewById(R.id.layout_meeting_camera_off).getHeight());
+                assertEquals(View.VISIBLE, a.findViewById(R.id.layout_invite_card).getVisibility());
+            });
+            captureUiIfRequested(screen, "chrome-solo-hidden");
+            android.app.Instrumentation.ActivityMonitor monitor = InstrumentationRegistry.getInstrumentation()
+                    .addMonitor(MeetingFocusedActivity.class.getName(), null, false);
+            try {
+                touchView(screen, R.id.card_video_tile);
+                assertEquals(0, monitor.getHits());
+                screen.onActivity(a -> assertChrome(a, R.id.layout_bottom_toolbar, false));
+                touchView(screen, R.id.toolbar_btn_mic);
+                screen.onActivity(a -> {
+                    assertChrome(a, R.id.layout_bottom_toolbar, false);
+                    assertTrue(session.getSelfMediaState().micEnabled);
+                });
+                tapEmptyMargin(screen, R.id.card_video_tile);
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+                SystemClock.sleep(300);
+                screen.onActivity(a -> assertChrome(a, R.id.layout_bottom_toolbar, false));
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+                waitForNode("Leave the meeting?", false);
+                clickNode("com.example.demo:id/btnCancelGuestLeave");
+                touchView(screen, R.id.card_video_tile);
+                android.app.Activity focus = monitor.waitForActivityWithTimeout(3000);
+                assertNotNull("Visible tile must still open focus", focus);
+                InstrumentationRegistry.getInstrumentation().runOnMainSync(focus::finish);
+            } finally { InstrumentationRegistry.getInstrumentation().removeMonitor(monitor); }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void multiPersonGridExpandsAndParticipantsStayCompactAndLive() throws Exception {
+        Map<String, PeerInfo> peers = (Map<String, PeerInfo>) field("peers").get(session);
+        peers.put("remote", new PeerInfo("remote", "Remote", new MediaState(false, false, true, true, false)));
+        setMedia(false, false);
+        try (ActivityScenario<MeetingRoomActivity> screen = ActivityScenario.launch(MeetingRoomActivity.class)) {
+            SystemClock.sleep(400);
+            AtomicReference<Integer> height = new AtomicReference<>();
+            screen.onActivity(a -> height.set(a.findViewById(R.id.card_participant_tile).getHeight()));
+            captureUiIfRequested(screen, "chrome-grid-visible");
+            tapEmptyMargin(screen, R.id.rv_room_participants);
+            screen.onActivity(a -> {
+                assertChrome(a, R.id.layout_bottom_toolbar, true);
+                assertTrue(a.findViewById(R.id.card_participant_tile).getHeight() > height.get());
+            });
+            captureUiIfRequested(screen, "chrome-grid-hidden");
+            touchView(screen, R.id.card_participant_tile);
+            screen.onActivity(a -> assertChrome(a, R.id.layout_bottom_toolbar, false));
+            tapEmptyMargin(screen, R.id.rv_room_participants);
+            // Layout/click fixture only; no screen capture or remote signaling is started.
+            java.util.concurrent.atomic.AtomicBoolean stopped = new java.util.concurrent.atomic.AtomicBoolean();
+            screen.onActivity(a -> {
+                a.findViewById(R.id.card_screen_share_spotlight).setVisibility(View.VISIBLE);
+                ((TextView) a.findViewById(R.id.tv_screen_share_label)).setText("Remote is sharing");
+                a.findViewById(R.id.btn_stop_share_inline).setVisibility(View.VISIBLE);
+                a.findViewById(R.id.btn_stop_share_inline).setOnClickListener(v -> stopped.set(true));
+            });
+            SystemClock.sleep(300);
+            captureUiIfRequested(screen, "chrome-grid-hidden-spotlight-fixture");
+            touchView(screen, R.id.btn_stop_share_inline);
+            assertTrue("Inline share actions must keep receiving taps with chrome hidden", stopped.get());
+            screen.onActivity(a -> {
+                assertChrome(a, R.id.layout_bottom_toolbar, true);
+                a.findViewById(R.id.card_screen_share_spotlight).setVisibility(View.GONE);
+            });
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+            SystemClock.sleep(300);
+            touchView(screen, R.id.btn_participants);
+            waitForNode("Participants", false);
+            captureUiIfRequested(screen, "participants-compact");
+            // Add enough peers while the dialog is open to exercise live rows and scrolling.
+            screen.onActivity(a -> {
+                for (int i = 2; i < 10; i++) session.onPeerJoined(new PeerInfo("peer" + i,
+                        "Person " + i, new MediaState(false, false, true, true, false)));
+            });
+            SystemClock.sleep(300);
+            AccessibilityNodeInfo scroll = waitForNode("com.example.demo:id/scroll_participants", true);
+            assertTrue("Long Participants list must scroll", scroll.isScrollable());
+            android.graphics.Rect listBounds = new android.graphics.Rect();
+            scroll.getBoundsInScreen(listBounds);
+            assertTrue("Live list must use the available sheet height after joins",
+                    listBounds.height() >= context.getResources().getDisplayMetrics().heightPixels * 0.5f);
+            scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            SystemClock.sleep(200);
+            waitForNode("Person 9", false);
+            captureUiIfRequested(screen, "participants-long-list");
+            clickNode("com.example.demo:id/btn_close_participants_dialog");
+            screen.onActivity(a -> assertChrome(a, R.id.layout_bottom_toolbar, false));
+            tapEmptyMargin(screen, R.id.rv_room_participants);
+            dragMargin(screen, R.id.rv_room_participants);
+            screen.onActivity(a -> assertChrome(a, R.id.layout_bottom_toolbar, true));
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+            SystemClock.sleep(300);
+            screen.onActivity(a -> {
+                android.graphics.Rect bounds = new android.graphics.Rect();
+                assertTrue("Revealed header must stay visible after scrolling many tiles",
+                        a.findViewById(R.id.btn_participants).getGlobalVisibleRect(bounds));
+                assertChrome(a, R.id.layout_bottom_toolbar, false);
+            });
+        }
+    }
+
+    @Test
+    public void homeLogoUsesRoundedNativeShape() {
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            screen.onActivity(a -> {
+                com.google.android.material.imageview.ShapeableImageView logo = a.findViewById(R.id.iv_brand_logo);
+                assertEquals(dp(12), logo.getShapeAppearanceModel().getTopLeftCornerSize()
+                        .getCornerSize(new android.graphics.RectF(0, 0, dp(48), dp(48))), 0.1f);
+            });
+            captureUiIfRequested(screen, "home-rounded-logo");
+        }
+    }
+
+    @Test
+    public void rapidChromeTapsSettleAndCameraFramesContinueAcrossResize() throws Exception {
+        try (ActivityScenario<MeetingFocusedActivity> screen = ActivityScenario.launch(focusIntent(true))) {
+            screen.onActivity(a -> {
+                try {
+                    Method ensure = MeetingSessionManager.class.getDeclaredMethod("ensureWebRtc", Context.class);
+                    ensure.setAccessible(true); ensure.invoke(session, a);
+                } catch (Exception e) { throw new AssertionError(e); }
+                session.getWebRtcManager().prepareLocalMedia(true, true);
+                setMedia(true, true); a.onParticipantsChanged();
+            });
+            WebRtcManager original = session.getWebRtcManager();
+            awaitFocusedFrame(screen);
+            // A visible focus tile is content, not an empty-space tap target.
+            touchView(screen, R.id.card_tile_focused);
+            screen.onActivity(a -> assertChrome(a, R.id.layout_bottom_toolbar_focused, false));
+            UiAutomation ui = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+            java.util.concurrent.atomic.AtomicBoolean sawFade = new java.util.concurrent.atomic.AtomicBoolean();
+            AtomicReference<android.view.ViewTreeObserver.OnPreDrawListener> observer = new AtomicReference<>();
+            screen.onActivity(a -> {
+                View toolbar = a.findViewById(R.id.layout_bottom_toolbar_focused);
+                observer.set(() -> {
+                    if (toolbar.getAlpha() > 0f && toolbar.getAlpha() < 1f) sawFade.set(true);
+                    return true;
+                });
+                toolbar.getViewTreeObserver().addOnPreDrawListener(observer.get());
+            });
+            long firstTap = SystemClock.uptimeMillis();
+            injectEvent(ui, firstTap, android.view.MotionEvent.ACTION_DOWN, dp(4), dp(240));
+            injectEvent(ui, firstTap, android.view.MotionEvent.ACTION_UP, dp(4), dp(240));
+            SystemClock.sleep(300);
+            screen.onActivity(a -> a.findViewById(R.id.layout_bottom_toolbar_focused)
+                    .getViewTreeObserver().removeOnPreDrawListener(observer.get()));
+            if (android.animation.ValueAnimator.areAnimatorsEnabled())
+                assertTrue("Enabled animation must draw an intermediate fade", sawFade.get());
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+            SystemClock.sleep(300);
+            for (int i = 0; i < 3; i++) {
+                long down = SystemClock.uptimeMillis();
+                injectEvent(ui, down, android.view.MotionEvent.ACTION_DOWN, dp(4), dp(240));
+                injectEvent(ui, down, android.view.MotionEvent.ACTION_UP, dp(4), dp(240));
+                SystemClock.sleep(25);
+            }
+            SystemClock.sleep(400);
+            screen.onActivity(a -> {
+                assertChrome(a, R.id.layout_bottom_toolbar_focused, true);
+                assertSame(original, session.getWebRtcManager());
+                assertTrue(original.isCamEnabled()); assertTrue(original.isMicEnabled());
+            });
+            awaitFocusedFrame(screen);
+            touchView(screen, R.id.card_tile_focused);
+            screen.onActivity(a -> assertChrome(a, R.id.layout_bottom_toolbar_focused, false));
+            awaitFocusedFrame(screen);
+        }
+    }
+
+    private void awaitFocusedFrame(ActivityScenario<MeetingFocusedActivity> screen) throws Exception {
+        CountDownLatch frame = new CountDownLatch(1);
+        screen.onActivity(a -> ((SurfaceViewRenderer) a.findViewById(R.id.surface_focused_video))
+                .addFrameListener(bitmap -> { bitmap.recycle(); frame.countDown(); }, 0.1f));
+        assertTrue("Camera frames must continue after chrome resize", frame.await(12, TimeUnit.SECONDS));
+    }
+
+    private int dp(int value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
+
+    private void assertChrome(android.app.Activity a, int toolbar, boolean hidden) {
+        assertEquals(hidden ? View.GONE : View.VISIBLE,
+                a.findViewById(R.id.meeting_controls_header).getVisibility());
+        assertEquals(hidden ? 0 : 1, a.findViewById(toolbar).getAlpha(), 0.01f);
+        if (hidden) {
+            assertEquals(View.GONE, a.findViewById(toolbar).getVisibility());
+            View scroll = a.findViewById(toolbar == R.id.layout_bottom_toolbar
+                    ? R.id.scroll_content : R.id.scroll_focused);
+            assertTrue("Hidden toolbar must release the viewport", scroll.getHeight() > 0);
+        }
+    }
+
+    private <A extends android.app.Activity> void tapEmptyMargin(ActivityScenario<A> screen, int reference) {
+        AtomicReference<float[]> point = new AtomicReference<>();
+        screen.onActivity(a -> {
+            int[] xy = new int[2]; a.findViewById(reference).getLocationOnScreen(xy);
+            point.set(new float[]{dp(4), xy[1] + dp(24)});
+        });
+        injectTouch(point.get()[0], point.get()[1], point.get()[0], point.get()[1]);
+    }
+
+    private <A extends android.app.Activity> void dragMargin(ActivityScenario<A> screen, int reference) {
+        AtomicReference<float[]> point = new AtomicReference<>();
+        screen.onActivity(a -> {
+            int[] xy = new int[2]; a.findViewById(reference).getLocationOnScreen(xy);
+            point.set(new float[]{dp(4), xy[1] + dp(180)});
+        });
+        injectTouch(point.get()[0], point.get()[1], point.get()[0], point.get()[1] - dp(100));
+    }
+
+    private <A extends android.app.Activity> void touchView(ActivityScenario<A> screen, int id) {
+        AtomicReference<float[]> point = new AtomicReference<>();
+        screen.onActivity(a -> {
+            View v = a.findViewById(id); android.graphics.Rect r = new android.graphics.Rect();
+            assertTrue(v.getGlobalVisibleRect(r));
+            point.set(new float[]{r.exactCenterX(), r.exactCenterY()});
+        });
+        injectTouch(point.get()[0], point.get()[1], point.get()[0], point.get()[1]);
+    }
+
+    private void injectTouch(float x, float y, float endX, float endY) {
+        UiAutomation ui = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+        long down = SystemClock.uptimeMillis();
+        injectEvent(ui, down, android.view.MotionEvent.ACTION_DOWN, x, y);
+        if (endX != x || endY != y) {
+            for (int step = 1; step <= 8; step++) {
+                SystemClock.sleep(20);
+                injectEvent(ui, down, android.view.MotionEvent.ACTION_MOVE,
+                        x + (endX - x) * step / 8, y + (endY - y) * step / 8);
+            }
+        }
+        SystemClock.sleep(30);
+        injectEvent(ui, down, android.view.MotionEvent.ACTION_UP, endX, endY);
+        SystemClock.sleep(300);
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+    }
+
+    private void injectEvent(UiAutomation ui, long down, int action, float x, float y) {
+        android.view.MotionEvent event = android.view.MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
+        event.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+        assertTrue(ui.injectInputEvent(event, true));
+        event.recycle();
+    }
+
     private Intent focusIntent(boolean self) {
         return new Intent(context, MeetingFocusedActivity.class)
+                .putExtra(MeetingFocusedActivity.EXTRA_MEETING_CODE, "ABC123")
                 .putExtra(MeetingFocusedActivity.EXTRA_IS_SELF, self)
                 .putExtra(MeetingFocusedActivity.EXTRA_PEER_ID, self ? "self" : "remote")
                 .putExtra(MeetingFocusedActivity.EXTRA_FOCUS_NAME, self ? "You (Test)" : "Remote");
+    }
+
+    private boolean screenshotsRequested() {
+        return "true".equals(InstrumentationRegistry.getArguments().getString("qaScreenshots"));
+    }
+
+    private <A extends android.app.Activity> void captureUiIfRequested(ActivityScenario<A> scenario, String name) {
+        if (!screenshotsRequested()) return;
+        // Wait for a committed frame, not only an idle main queue: RecyclerView
+        // layout and icon changes can otherwise still be absent from the screenshot.
+        CountDownLatch frameReady = new CountDownLatch(1);
+        scenario.onActivity(activity -> {
+            View decor = activity.getWindow().getDecorView();
+            decor.postOnAnimation(() -> decor.postOnAnimation(frameReady::countDown));
+        });
+        try {
+            assertTrue("UI frame did not advance", frameReady.await(5, TimeUnit.SECONDS));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+        Bitmap screenshot = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+        assertNotNull("Android screenshot unavailable", screenshot);
+        File directory = new File(context.getExternalFilesDir(null), "qa");
+        assertTrue(directory.isDirectory() || directory.mkdirs());
+        try (FileOutputStream output = new FileOutputStream(new File(directory, name + ".png"))) {
+            assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, output));
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        } finally {
+            screenshot.recycle();
+        }
     }
 
     private AccessibilityNodeInfo waitForNode(String value, boolean byId) {
@@ -323,6 +818,13 @@ public class MediaControlsRegressionTest {
         } catch (Exception e) {
             throw new AssertionError(e);
         }
+    }
+
+    private void assertParticipantMic(ImageView icon, boolean enabled) {
+        assertEquals(View.VISIBLE, icon.getVisibility());
+        assertEquals(enabled ? "Microphone on" : "Microphone muted", icon.getContentDescription());
+        assertEquals(context.getColor(enabled ? R.color.primary : R.color.dark_muted),
+                icon.getImageTintList().getDefaultColor());
     }
 
     private static Field field(String name) throws NoSuchFieldException {

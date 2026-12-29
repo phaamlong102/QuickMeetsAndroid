@@ -1,7 +1,6 @@
 package com.example.demo;
 
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -55,6 +54,8 @@ public class ParticipantGridAdapter extends RecyclerView.Adapter<ParticipantGrid
     private final Context context;
     private final List<ParticipantItem> items = new ArrayList<>();
     private int computedTileHeight = 0;
+    private int releasedHeight;
+    private int availableHeight;
     private int computedSingleColumnWidth = 0;
     private OnParticipantClickListener listener;
 
@@ -75,6 +76,18 @@ public class ParticipantGridAdapter extends RecyclerView.Adapter<ParticipantGrid
         notifyDataSetChanged();
     }
 
+    /** Resize in place without rebinding camera sinks during chrome transitions. */
+    public void resizeTiles(RecyclerView recycler, int releasedHeight, int availableHeight) {
+        this.releasedHeight = releasedHeight;
+        this.availableHeight = availableHeight;
+        recalculateDimensions(recycler.getWidth());
+        for (int i = 0; i < recycler.getChildCount(); i++) {
+            RecyclerView.ViewHolder holder = recycler.getChildViewHolder(recycler.getChildAt(i));
+            if (holder instanceof ViewHolder) applyDimensions((ViewHolder) holder,
+                    holder.getAdapterPosition());
+        }
+    }
+
     private void recalculateDimensions(int availableWidth) {
         int count = items.size();
         int gapHorizontal = dpToPx(context, 8);
@@ -88,6 +101,10 @@ public class ParticipantGridAdapter extends RecyclerView.Adapter<ParticipantGrid
         } else {
             computedTileHeight = dpToPx(context, 150);
         }
+        int rows = Math.max(1, (count + 1) / 2);
+        int expanded = computedTileHeight + releasedHeight / rows;
+        computedTileHeight = Math.max(computedTileHeight,
+                Math.min(expanded, (availableHeight - dpToPx(context, 8) * (rows - 1)) / rows));
     }
 
     @NonNull
@@ -100,27 +117,9 @@ public class ParticipantGridAdapter extends RecyclerView.Adapter<ParticipantGrid
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         ParticipantItem item = items.get(position);
-        int count = items.size();
-
         unbindRenderer(holder);
 
-        ViewGroup.LayoutParams rootParams = holder.itemRoot.getLayoutParams();
-        rootParams.height = computedTileHeight > 0 ? computedTileHeight : dpToPx(context, 180);
-        holder.itemRoot.setLayoutParams(rootParams);
-
-        FrameLayout.LayoutParams cardParams = (FrameLayout.LayoutParams) holder.cardTile.getLayoutParams();
-        cardParams.height = rootParams.height;
-        if (count == 1) {
-            cardParams.width = ViewGroup.LayoutParams.MATCH_PARENT;
-            cardParams.gravity = Gravity.CENTER;
-        } else if (count % 2 != 0 && position == count - 1) {
-            cardParams.width = computedSingleColumnWidth > 0 ? computedSingleColumnWidth : ViewGroup.LayoutParams.WRAP_CONTENT;
-            cardParams.gravity = Gravity.CENTER_HORIZONTAL;
-        } else {
-            cardParams.width = ViewGroup.LayoutParams.MATCH_PARENT;
-            cardParams.gravity = Gravity.CENTER;
-        }
-        holder.cardTile.setLayoutParams(cardParams);
+        applyDimensions(holder, position);
 
         holder.cardTile.setCardBackgroundColor(
                 item.cardColor != 0 ? item.cardColor : ContextCompat.getColor(context, R.color.dark_card));
@@ -154,17 +153,38 @@ public class ParticipantGridAdapter extends RecyclerView.Adapter<ParticipantGrid
             holder.layoutCameraOff.setVisibility(View.VISIBLE);
         }
 
-        if (item.isMicOn) {
-            holder.ivMic.setImageResource(R.drawable.ic_mic_on);
-            holder.ivMic.setImageTintList(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.primary)));
-        } else {
-            holder.ivMic.setImageResource(R.drawable.ic_mic_off);
-            holder.ivMic.setImageTintList(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.dark_muted)));
-        }
+        MeetingToolbar.renderParticipantMic(holder.ivMic, item.isMicOn);
 
         holder.cardTile.setOnClickListener(v -> {
             if (listener != null) listener.onParticipantClick(item);
         });
+    }
+
+    private void applyDimensions(ViewHolder holder, int position) {
+        int count = items.size();
+        ViewGroup.LayoutParams rootParams = holder.itemRoot.getLayoutParams();
+        int height = computedTileHeight > 0 ? computedTileHeight : dpToPx(context, 180);
+        if (rootParams.height != height) {
+            rootParams.height = height;
+            holder.itemRoot.setLayoutParams(rootParams);
+        }
+
+        FrameLayout.LayoutParams cardParams = (FrameLayout.LayoutParams) holder.cardTile.getLayoutParams();
+        int oldHeight = cardParams.height, oldWidth = cardParams.width, oldGravity = cardParams.gravity;
+        cardParams.height = height;
+        if (count == 1) {
+            cardParams.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            cardParams.gravity = Gravity.CENTER;
+        } else if (count % 2 != 0 && position == count - 1) {
+            cardParams.width = computedSingleColumnWidth > 0 ? computedSingleColumnWidth : ViewGroup.LayoutParams.WRAP_CONTENT;
+            cardParams.gravity = Gravity.CENTER_HORIZONTAL;
+        } else {
+            cardParams.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            cardParams.gravity = Gravity.CENTER;
+        }
+        if (oldHeight != cardParams.height || oldWidth != cardParams.width || oldGravity != cardParams.gravity)
+            holder.cardTile.setLayoutParams(cardParams);
+
     }
 
     @Override

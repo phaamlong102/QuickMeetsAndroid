@@ -41,16 +41,6 @@
         </FrameLayout>
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/tv_participants_dialog_subtitle"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:fontFamily="sans-serif"
-        android:text="4 of 10 · device icons show status"
-        android:textColor="@color/dark_muted"
-        android:textSize="12sp" />
-
     <!-- Scrollable container for participants -->
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scroll_participants"
@@ -66,16 +56,5 @@
             android:layout_height="wrap_content"
             android:orientation="vertical" />
     </androidx.core.widget.NestedScrollView>
-
-    <!-- Bottom note (equal-peer model) -->
-    <TextView
-        android:id="@+id/tv_participants_dialog_footer"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:fontFamily="sans-serif"
-        android:text="Each person controls their own mic and camera."
-        android:textColor="@color/dark_muted"
-        android:textSize="12sp" />
 
 </LinearLayout>

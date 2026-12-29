@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Relative insets keep the logo inside the central 72/108 adaptive viewport at every size. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:inset="16.666667%">
+    <bitmap
+        android:src="@drawable/quickmeets_logo"
+        android:gravity="fill"
+        android:filter="true" />
+</inset>

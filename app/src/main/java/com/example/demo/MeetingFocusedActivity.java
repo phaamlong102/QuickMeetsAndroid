@@ -1,12 +1,16 @@
 package com.example.demo;
 
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.view.View;
+import android.view.MotionEvent;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
@@ -27,6 +31,8 @@ import org.webrtc.EglBase;
 import org.webrtc.RendererCommon;
 import org.webrtc.SurfaceViewRenderer;
 
+import java.util.Locale;
+
 public class MeetingFocusedActivity extends AppCompatActivity implements MeetingSessionManager.SessionListener {
 
     public static final String EXTRA_MEETING_CODE = "extra_meeting_code";
@@ -34,6 +40,7 @@ public class MeetingFocusedActivity extends AppCompatActivity implements Meeting
     public static final String EXTRA_FOCUS_NAME = "extra_focus_name";
     public static final String EXTRA_IS_SELF = "extra_is_self";
 
+    private MeetingControlsVisibilityController controlsVisibility;
     private MeetingSessionManager session;
     private MeetingScreenShareController screenSharing;
     private String meetingCode = "";
@@ -46,9 +53,17 @@ public class MeetingFocusedActivity extends AppCompatActivity implements Meeting
     private ImageView ivAvatar;
     private View layoutCamOff;
     private TextView tvInitials;
-    private TextView tvSub;
     private TextView tvParticipantCount;
     private TextView tvChatBadge;
+    private TextView tvDuration;
+    private final Handler timerHandler = new Handler(Looper.getMainLooper());
+    private final Runnable timerRunnable = new Runnable() {
+        @Override
+        public void run() {
+            updateTimerText();
+            timerHandler.postDelayed(this, 1000L);
+        }
+    };
 
     private final ActivityResultLauncher<String[]> filePickerLauncher =
             registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
@@ -97,12 +112,12 @@ public class MeetingFocusedActivity extends AppCompatActivity implements Meeting
         TextView tvCode = findViewById(R.id.tv_meeting_code_focused);
         tvCode.setText(meetingCode);
 
-        tvSub = findViewById(R.id.tv_focused_sub);
         TextView tvNameStrip = findViewById(R.id.tv_focused_name_strip);
         tvNameStrip.setText(focusName);
 
         tvParticipantCount = findViewById(R.id.tv_focused_participant_count);
         tvChatBadge = findViewById(R.id.tv_focused_chat_badge);
+        tvDuration = findViewById(R.id.tv_duration_focused);
 
         View badgeHost = findViewById(R.id.tv_host_badge_focused);
         if (badgeHost != null) badgeHost.setVisibility(View.GONE);
@@ -141,6 +156,44 @@ public class MeetingFocusedActivity extends AppCompatActivity implements Meeting
                 MeetingDialogs.showMoreDialog(this));
         findViewById(R.id.toolbar_btn_leave_focused).setOnClickListener(v ->
                 MeetingDialogs.showLeaveDialog(this, meetingCode, session.getDisplayName()));
+        controlsVisibility = new MeetingControlsVisibilityController(findViewById(R.id.focused_root),
+                findViewById(R.id.meeting_controls_header), findViewById(R.id.layout_bottom_toolbar_focused),
+                savedInstanceState, released -> resizeTile(findViewById(R.id.card_tile_focused), 338, released));
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                if (!controlsVisibility.revealForBack()) finish();
+            }
+        });
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (controlsVisibility != null && controlsVisibility.dispatchTouchEvent(event)) {
+            MotionEvent cancel = MotionEvent.obtain(event);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            return true;
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        if (controlsVisibility != null) controlsVisibility.save(state);
+        super.onSaveInstanceState(state);
+    }
+
+    private void resizeTile(View tile, int baseDp, int released) {
+        View root = findViewById(R.id.focused_root);
+        int available = root.getHeight() - root.getPaddingTop() - root.getPaddingBottom()
+                - findViewById(R.id.meeting_controls_header).getLayoutParams().height
+                - findViewById(R.id.layout_bottom_toolbar_focused).getLayoutParams().height
+                - Math.round(40 * getResources().getDisplayMetrics().density);
+        int base = Math.round(baseDp * getResources().getDisplayMetrics().density);
+        int height = Math.max(base, Math.min(base + released, available));
+        android.view.ViewGroup.LayoutParams lp = tile.getLayoutParams();
+        if (lp.height != height) { lp.height = height; tile.setLayoutParams(lp); }
     }
 
     @Override
@@ -148,12 +201,15 @@ public class MeetingFocusedActivity extends AppCompatActivity implements Meeting
         super.onStart();
         session.addListener(this);
         refreshUi();
+        timerRunnable.run();
     }
 
     @Override
     protected void onStop() {
+        timerHandler.removeCallbacks(timerRunnable);
         session.removeListener(this);
         unbindVideo();
+        if (controlsVisibility != null) controlsVisibility.settle();
         super.onStop();
     }
 
@@ -183,9 +239,10 @@ public class MeetingFocusedActivity extends AppCompatActivity implements Meeting
         updateBadge(session.getUnreadChatCount());
 
         boolean camOn;
+        boolean micOn;
         if (isSelf) {
-            MediaState self = session.getSelfMediaState();
-            camOn = self.cameraEnabled;
+            camOn = local.cameraEnabled;
+            micOn = local.micEnabled;
         } else {
             PeerInfo peer = session.getPeer(focusPeerId);
             if (peer == null) {
@@ -193,9 +250,10 @@ public class MeetingFocusedActivity extends AppCompatActivity implements Meeting
                 return;
             }
             camOn = peer.mediaState != null && peer.mediaState.cameraEnabled;
+            micOn = peer.mediaState != null && peer.mediaState.micEnabled;
         }
 
-        tvSub.setText(focusName + (camOn ? " · camera on" : " · camera off"));
+        MeetingToolbar.renderParticipantMic(findViewById(R.id.iv_focused_status_icon), micOn);
 
         WebRtcManager rtc = session.getWebRtcManager();
         EglBase.Context eglCtx = session.getEglBaseContext();
@@ -249,6 +307,14 @@ public class MeetingFocusedActivity extends AppCompatActivity implements Meeting
         }
     }
 
+    private void updateTimerText() {
+        // Use the gallery's session clock; navigation must never start a new counter.
+        long start = session.getMeetingStartTimeMs();
+        long elapsedSec = start <= 0L ? 0L
+                : Math.max(0L, (System.currentTimeMillis() - start) / 1000L);
+        tvDuration.setText(String.format(Locale.US, "%02d:%02d", elapsedSec / 60L, elapsedSec % 60L));
+    }
+
     @Override
     public void onParticipantsChanged() {
         refreshUi();
@@ -269,6 +335,7 @@ public class MeetingFocusedActivity extends AppCompatActivity implements Meeting
     @Override
     public void onRejoined() {
         refreshUi();
+        updateTimerText();
     }
 
     @Override
