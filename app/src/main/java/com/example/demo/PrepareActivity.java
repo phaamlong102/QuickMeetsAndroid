@@ -22,6 +22,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.core.widget.NestedScrollView;
 
+import com.example.demo.media.PreparationCameraController;
 import com.example.demo.session.MeetingSessionManager;
 
 import java.util.ArrayList;
@@ -31,7 +32,7 @@ public class PrepareActivity extends AppCompatActivity {
 
     private boolean isCreatingMeeting = false;
     private boolean isMicMuted = true;
-    private boolean isCameraOn = true;
+    private PreparationCameraController cameraPreview;
 
     private TextView tvPageTitle;
     private View btnActionMeeting;
@@ -42,12 +43,7 @@ public class PrepareActivity extends AppCompatActivity {
 
     private TextView tvMicLabel;
     private ImageView ivMicIcon;
-    private TextView tvCameraLabel;
-    private View layoutCameraOffAvatar;
     private TextView tvAvatarInitials;
-    private ImageView ivPreviewCameraIndicator;
-    private ImageView ivCameraIllustration;
-    private ImageView ivCameraIcon;
     private View layoutInputName;
     private TextView tvNameError;
 
@@ -83,14 +79,15 @@ public class PrepareActivity extends AppCompatActivity {
         etName = findViewById(R.id.et_name);
         tvMicLabel = findViewById(R.id.tv_mic_label);
         ivMicIcon = findViewById(R.id.iv_mic_icon);
-        tvCameraLabel = findViewById(R.id.tv_camera_label);
-        layoutCameraOffAvatar = findViewById(R.id.layout_camera_off_avatar);
         tvAvatarInitials = findViewById(R.id.tv_avatar_initials_prepare);
-        ivPreviewCameraIndicator = findViewById(R.id.iv_preview_camera_indicator);
-        ivCameraIllustration = findViewById(R.id.iv_camera_illustration);
-        ivCameraIcon = findViewById(R.id.iv_camera_icon);
         layoutInputName = findViewById(R.id.layout_input_name);
         tvNameError = findViewById(R.id.tv_name_error);
+        cameraPreview = new PreparationCameraController(this, savedInstanceState);
+        if (savedInstanceState != null) {
+            isMicMuted = savedInstanceState.getBoolean("mic_muted", true);
+            pendingName = savedInstanceState.getString("pending_create_name", "");
+        }
+        updateMicState();
 
         // Back button
         findViewById(R.id.btn_back).setOnClickListener(v -> finish());
@@ -129,11 +126,7 @@ public class PrepareActivity extends AppCompatActivity {
         });
 
         // Camera button toggle
-        findViewById(R.id.btn_camera).setOnClickListener(v -> {
-            isCameraOn = !isCameraOn;
-            updateCameraState();
-            Toast.makeText(this, isCameraOn ? "Camera enabled" : "Camera disabled", Toast.LENGTH_SHORT).show();
-        });
+        findViewById(R.id.btn_camera).setOnClickListener(v -> cameraPreview.toggle());
 
         // Toolbar settings button
         findViewById(R.id.btn_toolbar_settings).setOnClickListener(v -> {
@@ -156,6 +149,26 @@ public class PrepareActivity extends AppCompatActivity {
         });
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!isCreatingMeeting) cameraPreview.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        cameraPreview.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        cameraPreview.saveState(state);
+        state.putBoolean("mic_muted", isMicMuted);
+        state.putString("pending_create_name", pendingName);
+        super.onSaveInstanceState(state);
+    }
+
     private String pendingName = "";
     private final ActivityResultLauncher<String[]> permissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
@@ -164,8 +177,7 @@ public class PrepareActivity extends AppCompatActivity {
                 boolean micGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                         == PackageManager.PERMISSION_GRANTED;
                 if (!camGranted) {
-                    isCameraOn = false;
-                    updateCameraState();
+                    cameraPreview.setEnabled(false);
                 }
                 if (!micGranted) {
                     isMicMuted = true;
@@ -192,12 +204,13 @@ public class PrepareActivity extends AppCompatActivity {
     }
 
     private void createMeetingOnBackend(String name) {
+        cameraPreview.suspendForMeeting();
         setCreatingState(true);
         MeetingSessionManager.getInstance().createAndJoin(
                 this,
                 name,
                 !isMicMuted,
-                isCameraOn,
+                cameraPreview.isEnabled(),
                 new MeetingSessionManager.RoomActionCallback() {
                     @Override
                     public void onSuccess(String roomId) {
@@ -219,7 +232,7 @@ public class PrepareActivity extends AppCompatActivity {
                         Intent errorIntent = new Intent(PrepareActivity.this, ConnectionFailureActivity.class);
                         errorIntent.putExtra(ConnectionFailureActivity.EXTRA_USER_NAME, name);
                         errorIntent.putExtra(ConnectionFailureActivity.EXTRA_MIC_MUTED, isMicMuted);
-                        errorIntent.putExtra(ConnectionFailureActivity.EXTRA_CAMERA_ON, isCameraOn);
+                        errorIntent.putExtra(ConnectionFailureActivity.EXTRA_CAMERA_ON, cameraPreview.isEnabled());
                         startActivity(errorIntent);
                     }
                 }
@@ -247,23 +260,6 @@ public class PrepareActivity extends AppCompatActivity {
             ivMicIcon.setImageResource(R.drawable.ic_mic_on);
         }
     }
-
-    private void updateCameraState() {
-        if (isCameraOn) {
-            tvCameraLabel.setText("Camera on");
-            ivCameraIcon.setImageResource(R.drawable.ic_camera_outline);
-            ivCameraIllustration.setVisibility(View.VISIBLE);
-            layoutCameraOffAvatar.setVisibility(View.GONE);
-            ivPreviewCameraIndicator.setVisibility(View.VISIBLE);
-        } else {
-            tvCameraLabel.setText("Camera off");
-            ivCameraIcon.setImageResource(R.drawable.ic_camera_off);
-            ivCameraIllustration.setVisibility(View.GONE);
-            layoutCameraOffAvatar.setVisibility(View.VISIBLE);
-            ivPreviewCameraIndicator.setVisibility(View.GONE);
-        }
-    }
-
     private String getInitials(String name) {
         if (name == null || name.trim().isEmpty()) {
             return "LN";
@@ -282,6 +278,9 @@ public class PrepareActivity extends AppCompatActivity {
 
     private void setCreatingState(boolean creating) {
         this.isCreatingMeeting = creating;
+        findViewById(R.id.btn_mic).setEnabled(!creating);
+        findViewById(R.id.btn_camera).setEnabled(!creating);
+        findViewById(R.id.btn_toolbar_settings).setEnabled(!creating);
         if (creating) {
             tvPageTitle.setText("Creating meeting…");
             tvActionText.setText("Creating meeting…");

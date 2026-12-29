@@ -325,19 +325,23 @@
             android:orientation="vertical">
 
             <FrameLayout
+                android:id="@+id/frame_mic_bg_focused"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="@drawable/bg_circle_toolbar_mic">
 
                 <ImageView
+                    android:id="@+id/iv_toolbar_mic_focused"
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_mic_off" />
+                    android:src="@drawable/ic_mic_off"
+                    app:tint="@color/dark_text" />
             </FrameLayout>
 
             <TextView
+                android:id="@+id/tv_toolbar_mic_focused"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
@@ -359,19 +363,23 @@
             android:orientation="vertical">
 
             <FrameLayout
+                android:id="@+id/frame_cam_bg_focused"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="@drawable/bg_circle_toolbar_cam">
 
                 <ImageView
+                    android:id="@+id/iv_toolbar_cam_focused"
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_video" />
+                    android:src="@drawable/ic_camera_outline"
+                    app:tint="@color/dark_text" />
             </FrameLayout>
 
             <TextView
+                android:id="@+id/tv_toolbar_cam_focused"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
@@ -393,11 +401,13 @@
             android:orientation="vertical">
 
             <FrameLayout
+                android:id="@+id/frame_present_bg_focused"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="@drawable/bg_circle_toolbar_dark">
 
                 <ImageView
+                    android:id="@+id/iv_toolbar_present_focused"
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_gravity="center"
@@ -406,6 +416,7 @@
             </FrameLayout>
 
             <TextView
+                android:id="@+id/tv_toolbar_present_focused"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"

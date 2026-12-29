@@ -165,14 +165,12 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent">
 
-                <!-- Avatar Illustration (when camera is on) -->
-                <ImageView
-                    android:id="@+id/iv_camera_illustration"
+                <!-- Live local camera preview; no frames are transmitted before joining. -->
+                <org.webrtc.SurfaceViewRenderer
+                    android:id="@+id/camera_preview_renderer"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:importantForAccessibility="no"
-                    android:scaleType="centerCrop"
-                    android:src="@drawable/ic_camera_illustration" />
+                    android:importantForAccessibility="no" />
 
                 <!-- Camera Off Avatar Container (when camera is off) -->
                 <FrameLayout

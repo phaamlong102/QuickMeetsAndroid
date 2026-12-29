@@ -1,6 +1,5 @@
 package com.example.demo;
 
-import android.app.Activity;
 import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -9,7 +8,6 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
-import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -27,7 +25,6 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -142,25 +139,7 @@ public class MeetingRoomActivity extends AppCompatActivity implements MeetingSes
                 }
             });
 
-    // MediaProjection consent launcher for screen sharing
-    private final ActivityResultLauncher<Intent> screenCaptureLauncher =
-            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-                if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
-                    session.startScreenShare(result.getData(), new MeetingSessionManager.SimpleCallback() {
-                        @Override
-                        public void onSuccess() {
-                            Toast.makeText(MeetingRoomActivity.this, "Screen sharing started", Toast.LENGTH_SHORT).show();
-                            refreshAllUi();
-                        }
-
-                        @Override
-                        public void onError(String code, String message) {
-                            Toast.makeText(MeetingRoomActivity.this, message, Toast.LENGTH_LONG).show();
-                            refreshAllUi();
-                        }
-                    });
-                }
-            });
+    private MeetingScreenShareController screenSharing;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -181,6 +160,7 @@ public class MeetingRoomActivity extends AppCompatActivity implements MeetingSes
 
         session = MeetingSessionManager.getInstance();
         session.init(this);
+        screenSharing = new MeetingScreenShareController(this, session, this::refreshAllUi);
 
         String codeExtra = getIntent().getStringExtra(EXTRA_MEETING_CODE);
         String nameExtra = getIntent().getStringExtra(EXTRA_USER_NAME);
@@ -388,35 +368,11 @@ public class MeetingRoomActivity extends AppCompatActivity implements MeetingSes
     }
 
     private void handlePresentClick() {
-        if (session.isSelfSharing()) {
-            stopSharing();
-            return;
-        }
-        if (session.isOtherSharing()) {
-            Toast.makeText(this, session.getSharerDisplayName() + " is currently sharing screen", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        MeetingDialogs.showScreenShareConsentDialog(this, () -> {
-            MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
-            if (mpm != null) {
-                screenCaptureLauncher.launch(mpm.createScreenCaptureIntent());
-            }
-        });
+        screenSharing.present();
     }
 
     private void stopSharing() {
-        session.stopScreenShare(new MeetingSessionManager.SimpleCallback() {
-            @Override
-            public void onSuccess() {
-                Toast.makeText(MeetingRoomActivity.this, "Screen sharing stopped", Toast.LENGTH_SHORT).show();
-                refreshAllUi();
-            }
-
-            @Override
-            public void onError(String code, String message) {
-                refreshAllUi();
-            }
-        });
+        screenSharing.stop();
     }
 
     private void uploadSelectedFile(Uri uri) {
@@ -561,39 +517,9 @@ public class MeetingRoomActivity extends AppCompatActivity implements MeetingSes
 
     private void updateToolbarState() {
         MediaState self = session.getSelfMediaState();
-        if (!self.micEnabled) {
-            tvToolbarMic.setText("Mic off");
-            frameMicBg.setBackgroundResource(R.drawable.bg_circle_toolbar_mic);
-            ivToolbarMic.setImageResource(R.drawable.ic_mic_off);
-        } else {
-            tvToolbarMic.setText("Mic on");
-            frameMicBg.setBackgroundResource(R.drawable.bg_circle_toolbar_dark);
-            ivToolbarMic.setImageResource(R.drawable.ic_mic_on);
-        }
-
-        if (self.cameraEnabled) {
-            tvToolbarCam.setText("Cam on");
-            frameCamBg.setBackgroundResource(R.drawable.bg_circle_toolbar_cam);
-            ivToolbarCam.setImageResource(R.drawable.ic_camera_outline);
-        } else {
-            tvToolbarCam.setText("Cam off");
-            frameCamBg.setBackgroundResource(R.drawable.bg_circle_toolbar_dark);
-            ivToolbarCam.setImageResource(R.drawable.ic_camera_off);
-        }
-
-        if (session.isSelfSharing()) {
-            tvToolbarPresent.setText("Sharing");
-            tvToolbarPresent.setTextColor(ContextCompat.getColor(this, R.color.primary));
-            framePresentBg.setBackgroundResource(R.drawable.bg_circle_toolbar_cam);
-        } else if (session.isOtherSharing()) {
-            tvToolbarPresent.setText("Busy");
-            tvToolbarPresent.setTextColor(ContextCompat.getColor(this, R.color.dark_muted));
-            framePresentBg.setBackgroundResource(R.drawable.bg_circle_toolbar_dark);
-        } else {
-            tvToolbarPresent.setText("Present");
-            tvToolbarPresent.setTextColor(ContextCompat.getColor(this, R.color.dark_text));
-            framePresentBg.setBackgroundResource(R.drawable.bg_circle_toolbar_dark);
-        }
+        MeetingToolbar.renderMic(frameMicBg, ivToolbarMic, tvToolbarMic, self.micEnabled);
+        MeetingToolbar.renderCamera(frameCamBg, ivToolbarCam, tvToolbarCam, self.cameraEnabled);
+        MeetingToolbar.renderPresent(framePresentBg, tvToolbarPresent, session);
     }
 
     private void updateUnreadBadge(int count) {

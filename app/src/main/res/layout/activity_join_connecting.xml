@@ -151,13 +151,11 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent">
 
-                    <ImageView
-                        android:id="@+id/iv_camera_illustration_connecting"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:importantForAccessibility="no"
-                        android:scaleType="centerCrop"
-                        android:src="@drawable/ic_camera_illustration" />
+                    <org.webrtc.SurfaceViewRenderer
+                android:id="@+id/camera_preview_renderer_connecting"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no" />
 
                     <FrameLayout
                         android:id="@+id/layout_camera_off_avatar_connecting"

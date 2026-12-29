@@ -16,6 +16,10 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.example.demo.session.MeetingSessionManager;
+import com.example.demo.webrtc.WebRtcManager;
+
+import org.webrtc.RendererCommon;
+import org.webrtc.SurfaceViewRenderer;
 
 public class JoinConnectingActivity extends AppCompatActivity {
 
@@ -29,6 +33,8 @@ public class JoinConnectingActivity extends AppCompatActivity {
     private boolean isMicMuted = true;
     private boolean isCameraOn = true;
     private boolean cancelled = false;
+    private SurfaceViewRenderer cameraRenderer;
+    private boolean rendererInitialized;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -63,7 +69,7 @@ public class JoinConnectingActivity extends AppCompatActivity {
         TextView tvUserNameDisplay = findViewById(R.id.tv_name_display_connecting);
         TextView tvAvatarInitials = findViewById(R.id.tv_avatar_initials_connecting);
         View layoutCameraOffAvatar = findViewById(R.id.layout_camera_off_avatar_connecting);
-        ImageView ivCameraIllustration = findViewById(R.id.iv_camera_illustration_connecting);
+        cameraRenderer = findViewById(R.id.camera_preview_renderer_connecting);
         ImageView ivPreviewCamIndicator = findViewById(R.id.iv_preview_cam_indicator_connecting);
         ImageView ivMic = findViewById(R.id.iv_mic_connecting);
         TextView tvMicLabel = findViewById(R.id.tv_mic_label_connecting);
@@ -76,13 +82,13 @@ public class JoinConnectingActivity extends AppCompatActivity {
         tvAvatarInitials.setText(MeetingDialogs.getInitials(userName));
 
         if (isCameraOn) {
-            ivCameraIllustration.setVisibility(View.VISIBLE);
+            cameraRenderer.setVisibility(View.VISIBLE);
             ivPreviewCamIndicator.setVisibility(View.VISIBLE);
             layoutCameraOffAvatar.setVisibility(View.GONE);
             ivCamera.setImageResource(R.drawable.ic_camera_outline);
             tvCameraLabel.setText("Camera on");
         } else {
-            ivCameraIllustration.setVisibility(View.GONE);
+            cameraRenderer.setVisibility(View.GONE);
             ivPreviewCamIndicator.setVisibility(View.GONE);
             layoutCameraOffAvatar.setVisibility(View.VISIBLE);
             ivCamera.setImageResource(R.drawable.ic_camera_off);
@@ -149,6 +155,51 @@ public class JoinConnectingActivity extends AppCompatActivity {
                     }
                 }
         );
+        bindCameraPreview();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        bindCameraPreview();
+    }
+
+    @Override
+    protected void onStop() {
+        unbindCameraPreview();
+        super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        unbindCameraPreview();
+        if (rendererInitialized) cameraRenderer.release();
+        super.onDestroy();
+    }
+
+    private void bindCameraPreview() {
+        WebRtcManager rtc = MeetingSessionManager.getInstance().getWebRtcManager();
+        if (rtc == null || !isCameraOn) return;
+        if (!rtc.isCamEnabled()) {
+            cameraRenderer.setVisibility(View.GONE);
+            findViewById(R.id.layout_camera_off_avatar_connecting).setVisibility(View.VISIBLE);
+            findViewById(R.id.iv_preview_cam_indicator_connecting).setVisibility(View.GONE);
+            ((ImageView) findViewById(R.id.iv_camera_connecting)).setImageResource(R.drawable.ic_camera_off);
+            ((TextView) findViewById(R.id.tv_camera_label_connecting)).setText("Camera off");
+            return;
+        }
+        if (!rendererInitialized) {
+            cameraRenderer.init(rtc.getEglBaseContext(), null);
+            cameraRenderer.setMirror(true);
+            cameraRenderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL);
+            rendererInitialized = true;
+        }
+        rtc.bindLocalCameraSink(cameraRenderer);
+    }
+
+    private void unbindCameraPreview() {
+        WebRtcManager rtc = MeetingSessionManager.getInstance().getWebRtcManager();
+        if (rtc != null && cameraRenderer != null) rtc.unbindLocalCameraSink(cameraRenderer);
     }
 
     private void cancelConnection() {

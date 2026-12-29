@@ -18,6 +18,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.example.demo.model.FileMeta;
 import com.example.demo.model.MediaState;
 import com.example.demo.model.PeerInfo;
+import com.example.demo.model.ShareState;
 import com.example.demo.network.ApiClient;
 import com.example.demo.session.MeetingSessionManager;
 import com.example.demo.webrtc.WebRtcManager;
@@ -34,6 +35,7 @@ public class MeetingFocusedActivity extends AppCompatActivity implements Meeting
     public static final String EXTRA_IS_SELF = "extra_is_self";
 
     private MeetingSessionManager session;
+    private MeetingScreenShareController screenSharing;
     private String meetingCode = "";
     private String focusPeerId;
     private String focusName = "Participant";
@@ -83,6 +85,7 @@ public class MeetingFocusedActivity extends AppCompatActivity implements Meeting
         });
 
         session = MeetingSessionManager.getInstance();
+        screenSharing = new MeetingScreenShareController(this, session, this::refreshUi);
 
         String codeExtra = getIntent().getStringExtra(EXTRA_MEETING_CODE);
         if (!TextUtils.isEmpty(codeExtra)) meetingCode = codeExtra.toUpperCase();
@@ -116,13 +119,22 @@ public class MeetingFocusedActivity extends AppCompatActivity implements Meeting
         findViewById(R.id.btn_participants_focused).setOnClickListener(v ->
                 MeetingDialogs.showParticipantsDialog(this));
         findViewById(R.id.toolbar_btn_mic_focused).setOnClickListener(v -> {
+            if (!session.getSelfMediaState().micAvailable) {
+                Toast.makeText(this, "Microphone permission not granted", Toast.LENGTH_SHORT).show();
+                return;
+            }
             session.toggleMic();
             refreshUi();
         });
         findViewById(R.id.toolbar_btn_cam_focused).setOnClickListener(v -> {
+            if (!session.getSelfMediaState().cameraAvailable) {
+                Toast.makeText(this, "Camera permission not granted", Toast.LENGTH_SHORT).show();
+                return;
+            }
             session.toggleCamera();
             refreshUi();
         });
+        findViewById(R.id.toolbar_btn_present_focused).setOnClickListener(v -> screenSharing.present());
         findViewById(R.id.toolbar_btn_chat_focused).setOnClickListener(v ->
                 MeetingDialogs.showChatDialog(this, () -> filePickerLauncher.launch(new String[]{"*/*"})));
         findViewById(R.id.toolbar_btn_more_focused).setOnClickListener(v ->
@@ -156,6 +168,15 @@ public class MeetingFocusedActivity extends AppCompatActivity implements Meeting
     }
 
     private void refreshUi() {
+        MediaState local = session.getSelfMediaState();
+        MeetingToolbar.renderMic(findViewById(R.id.frame_mic_bg_focused),
+                findViewById(R.id.iv_toolbar_mic_focused), findViewById(R.id.tv_toolbar_mic_focused),
+                local.micEnabled);
+        MeetingToolbar.renderCamera(findViewById(R.id.frame_cam_bg_focused),
+                findViewById(R.id.iv_toolbar_cam_focused), findViewById(R.id.tv_toolbar_cam_focused),
+                local.cameraEnabled);
+        MeetingToolbar.renderPresent(findViewById(R.id.frame_present_bg_focused),
+                findViewById(R.id.tv_toolbar_present_focused), session);
         if (tvParticipantCount != null) {
             tvParticipantCount.setText(String.valueOf(session.getTotalParticipantCount()));
         }
@@ -238,6 +259,16 @@ public class MeetingFocusedActivity extends AppCompatActivity implements Meeting
         if ("camera".equals(source) && peerId.equals(focusPeerId)) {
             refreshUi();
         }
+    }
+
+    @Override
+    public void onShareStateChanged(ShareState shareState) {
+        refreshUi();
+    }
+
+    @Override
+    public void onRejoined() {
+        refreshUi();
     }
 
     @Override

@@ -23,6 +23,8 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.core.widget.NestedScrollView;
 
+import com.example.demo.media.PreparationCameraController;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -34,7 +36,7 @@ public class JoinPrepareActivity extends AppCompatActivity {
     private String meetingCode = "K7MPQX";
     private boolean isConnecting = false;
     private boolean isMicMuted = true;
-    private boolean isCameraOn = true;
+    private PreparationCameraController cameraPreview;
 
     private TextView tvMeetingCodeDisplay;
     private View btnActionJoin;
@@ -45,12 +47,7 @@ public class JoinPrepareActivity extends AppCompatActivity {
 
     private TextView tvMicLabel;
     private ImageView ivMicIcon;
-    private TextView tvCameraLabel;
-    private View layoutCameraOffAvatar;
     private TextView tvAvatarInitials;
-    private ImageView ivPreviewCameraIndicator;
-    private ImageView ivCameraIllustration;
-    private ImageView ivCameraIcon;
     private View layoutInputName;
     private TextView tvNameError;
 
@@ -95,14 +92,15 @@ public class JoinPrepareActivity extends AppCompatActivity {
         etName = findViewById(R.id.et_name);
         tvMicLabel = findViewById(R.id.tv_mic_label);
         ivMicIcon = findViewById(R.id.iv_mic_icon);
-        tvCameraLabel = findViewById(R.id.tv_camera_label);
-        layoutCameraOffAvatar = findViewById(R.id.layout_camera_off_avatar);
         tvAvatarInitials = findViewById(R.id.tv_avatar_initials_join);
-        ivPreviewCameraIndicator = findViewById(R.id.iv_preview_camera_indicator);
-        ivCameraIllustration = findViewById(R.id.iv_camera_illustration);
-        ivCameraIcon = findViewById(R.id.iv_camera_icon);
         layoutInputName = findViewById(R.id.layout_input_name);
         tvNameError = findViewById(R.id.tv_name_error);
+        cameraPreview = new PreparationCameraController(this, savedInstanceState);
+        if (savedInstanceState != null) {
+            isMicMuted = savedInstanceState.getBoolean("mic_muted", true);
+            pendingJoinName = savedInstanceState.getString("pending_join_name", "");
+        }
+        updateMicState();
 
         if (!TextUtils.isEmpty(nameExtra)) {
             etName.setText(nameExtra);
@@ -146,11 +144,7 @@ public class JoinPrepareActivity extends AppCompatActivity {
         });
 
         // Camera toggle
-        findViewById(R.id.btn_camera).setOnClickListener(v -> {
-            isCameraOn = !isCameraOn;
-            updateCameraState();
-            Toast.makeText(this, isCameraOn ? "Camera enabled" : "Camera disabled", Toast.LENGTH_SHORT).show();
-        });
+        findViewById(R.id.btn_camera).setOnClickListener(v -> cameraPreview.toggle());
 
         // Settings
         findViewById(R.id.btn_toolbar_settings).setOnClickListener(v -> {
@@ -174,10 +168,30 @@ public class JoinPrepareActivity extends AppCompatActivity {
 
         // Initial setup
         updateMicState();
-        updateCameraState();
         String initialName = etName.getText() != null ? etName.getText().toString().trim() : "";
         tvPreviewUser.setText("You · " + (initialName.isEmpty() ? "Guest" : initialName));
         tvAvatarInitials.setText(getInitials(initialName));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        setConnectingState(false);
+        cameraPreview.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        cameraPreview.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        cameraPreview.saveState(state);
+        state.putBoolean("mic_muted", isMicMuted);
+        state.putString("pending_join_name", pendingJoinName);
+        super.onSaveInstanceState(state);
     }
 
     private String pendingJoinName = "";
@@ -185,8 +199,7 @@ public class JoinPrepareActivity extends AppCompatActivity {
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
                         != PackageManager.PERMISSION_GRANTED) {
-                    isCameraOn = false;
-                    updateCameraState();
+                    cameraPreview.setEnabled(false);
                 }
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                         != PackageManager.PERMISSION_GRANTED) {
@@ -214,11 +227,13 @@ public class JoinPrepareActivity extends AppCompatActivity {
     }
 
     private void launchConnectingActivity(String name) {
+        cameraPreview.suspendForMeeting();
+        setConnectingState(true);
         Intent intent = new Intent(this, JoinConnectingActivity.class);
         intent.putExtra(JoinConnectingActivity.EXTRA_MEETING_CODE, meetingCode);
         intent.putExtra(JoinConnectingActivity.EXTRA_USER_NAME, name);
         intent.putExtra(JoinConnectingActivity.EXTRA_MIC_MUTED, isMicMuted);
-        intent.putExtra(JoinConnectingActivity.EXTRA_CAMERA_ON, isCameraOn);
+        intent.putExtra(JoinConnectingActivity.EXTRA_CAMERA_ON, cameraPreview.isEnabled());
         startActivity(intent);
     }
 
@@ -231,23 +246,6 @@ public class JoinPrepareActivity extends AppCompatActivity {
             tvMicLabel.setText("Mic on");
         }
     }
-
-    private void updateCameraState() {
-        if (isCameraOn) {
-            ivCameraIcon.setImageResource(R.drawable.ic_camera_outline);
-            tvCameraLabel.setText("Camera on");
-            ivCameraIllustration.setVisibility(View.VISIBLE);
-            ivPreviewCameraIndicator.setVisibility(View.VISIBLE);
-            layoutCameraOffAvatar.setVisibility(View.GONE);
-        } else {
-            ivCameraIcon.setImageResource(R.drawable.ic_camera_off);
-            tvCameraLabel.setText("Camera off");
-            ivCameraIllustration.setVisibility(View.GONE);
-            ivPreviewCameraIndicator.setVisibility(View.GONE);
-            layoutCameraOffAvatar.setVisibility(View.VISIBLE);
-        }
-    }
-
     private void setNameErrorState(boolean hasError) {
         if (hasError) {
             layoutInputName.setBackgroundResource(R.drawable.bg_input_field_error);
@@ -260,6 +258,9 @@ public class JoinPrepareActivity extends AppCompatActivity {
 
     private void setConnectingState(boolean connecting) {
         isConnecting = connecting;
+        findViewById(R.id.btn_mic).setEnabled(!connecting);
+        findViewById(R.id.btn_camera).setEnabled(!connecting);
+        findViewById(R.id.btn_toolbar_settings).setEnabled(!connecting);
         if (connecting) {
             tvActionText.setText("Joining...");
             btnActionJoin.setEnabled(false);
